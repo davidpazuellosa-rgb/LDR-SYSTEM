@@ -6,6 +6,7 @@ import { parseSpreadsheetWithMeta, looksLikeValidPhone, validateSpreadsheetFile,
 import { CONTACT_FIELD_KEYS, PHONE_FIELD } from "@/lib/contact-fields";
 import { ensureContactCustomTable } from "@/lib/custom-columns";
 import { parseCustomCols, parseHiddenCols, parseColOrder, SEM_PADRAO_KEY, HIDDEN_KEY, DELETED_KEY, ORDER_KEY, type CustomCol } from "@/lib/base-columns";
+import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
 import {
   ensureBaseEventoTable,
   type MergeSnapshot,
@@ -441,6 +442,8 @@ export async function POST(
     },
     select: { id: true },
   });
+
+  await registrarAuditoria({ ...atorDaSessao(session), acao: "importacao", alvoTipo: "planilha", alvoId: id, alvoNome: base.name, detalhes: { modo: mode, arquivo: file.name, linhasRecebidas: rows.length, importadas: imported } }, req);
 
   return NextResponse.json({
     mode,

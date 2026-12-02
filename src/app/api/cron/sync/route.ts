@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { syncFromCrm } from "@/lib/crm-sync";
+import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,5 +15,6 @@ export async function GET(req: Request) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
   const result = await syncFromCrm({ force: true });
+  await registrarAuditoria({ atorNome: "Sistema (agendado)", atorCargo: "sistema", acao: "integracao.hubspot", alvoTipo: "integracao", alvoNome: "Cidade na Mão", detalhes: { origem: "agendada", ok: result.ok, detalhe: result.detail ?? null } }, req);
   return NextResponse.json(result);
 }

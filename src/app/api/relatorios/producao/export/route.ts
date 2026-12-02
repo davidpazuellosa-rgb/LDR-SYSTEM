@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/guard";
 import { buildProducao, type ParamsProducao } from "@/lib/producao";
 import { filtrarColunas } from "@/lib/export-cols";
+import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ const toCsv = (rows: (string | number)[][]) => "﻿" + rows.map((r) => r.map(cel
 const STATUS: Record<string, string> = { ok: "No ritmo", risco: "Em risco", atrasado: "Atrasado" };
 
 export async function GET(req: Request) {
-  const { deny } = await requireAdmin();
+  const { session, deny } = await requireAdmin();
   if (deny) return deny;
 
   const url = new URL(req.url);
@@ -37,6 +38,7 @@ export async function GET(req: Request) {
 
   const ini = d.faixa.de.slice(0, 10);
   const fim = new Date(new Date(d.faixa.ate).getTime() - 1).toISOString().slice(0, 10);
+  await registrarAuditoria({ ...atorDaSessao(session), acao: "exportacao", alvoTipo: "relatorio", alvoNome: `producao-${detalhe ? "detalhe" : "pessoas"}-${ini}_a_${fim}.csv`, detalhes: { relatorio: "producao", linhas: rows.length - 1 } }, req);
   return new Response(toCsv(filtrarColunas(rows, url.searchParams.get("cols"))), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/permissions";
 import { currentRole } from "@/lib/current-role";
+import { CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 import { ensureSuggestionTable } from "@/lib/suggestions";
 import { statusMinhasMetas } from "@/lib/minhas-metas";
 import { cached } from "@/lib/mini-cache";
@@ -21,6 +22,8 @@ export default async function AppLayout({
 
   // Cargo lido do banco (reflete mudança de cargo sem re-login). Só leitura.
   const role = (await currentRole(session)) || "ldr";
+  // Conta desativada (pessoa removida): perde o acesso na hora, mesmo com a sessão aberta.
+  if (role === CARGO_DESATIVADO) redirect("/conta-desativada");
   const admin = isAdmin(role);
 
   // Sugestões "novas" = criadas DEPOIS da última vez que o admin abriu a página

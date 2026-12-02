@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { criarTokenDeRecuperacao, consumirTokenDeRecuperacao } from "@/lib/password-reset";
 import { sendPasswordResetEmail } from "@/lib/email";
+import { registrarAuditoria } from "@/lib/auditoria-geral";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,7 @@ export async function POST(req: Request) {
     if (!token) return ok; // pedido repetido em menos de 1 minuto
 
     await sendPasswordResetEmail({ to: user.email, name: user.name, link: buildResetLink(req, token) });
+    await registrarAuditoria({ acao: "senha.recuperacao_pedida", atorId: user.id, atorNome: user.email, alvoTipo: "usuario", alvoId: user.id }, req);
   } catch (e) {
     // Falha de e-mail/banco não deve virar pista sobre a existência da conta.
     console.error("[recuperar-senha] falhou:", (e as Error).message);
@@ -59,6 +61,7 @@ export async function PUT(req: Request) {
 
   const passwordHash = await bcrypt.hash(password, 10);
   await prisma.user.update({ where: { id: check.userId }, data: { passwordHash } });
+  await registrarAuditoria({ acao: "senha.recuperada", atorId: check.userId, alvoTipo: "usuario", alvoId: check.userId, detalhes: { via: "link de recuperação" } }, req);
 
   return NextResponse.json({ ok: true });
 }

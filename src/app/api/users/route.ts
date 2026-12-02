@@ -5,6 +5,7 @@ import { ROLE_LABELS, ROLES } from "@/lib/permissions";
 import { makeInvite, isInvitePending, buildInviteLink } from "@/lib/invite";
 import { sendInviteEmail } from "@/lib/email";
 import { setProprietarioDoUsuario } from "@/lib/user-proprietario";
+import { registrarAuditoria, registrarConcessao, atorDaSessao, fichasDeUsuarios, CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -14,20 +15,38 @@ export async function GET() {
   const { deny } = await requireAdmin();
   if (deny) return deny;
 
-  const users = await prisma.user.findMany({
-    orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, email: true, role: true, createdAt: true, passwordHash: true },
-  });
+  const [users, fichas] = await Promise.all([
+    prisma.user.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { id: true, name: true, email: true, role: true, createdAt: true, passwordHash: true },
+    }),
+    fichasDeUsuarios(),
+  ]);
   return NextResponse.json(
-    users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, createdAt: u.createdAt, pending: isInvitePending(u.passwordHash) }))
+    users.map((u) => {
+      const f = fichas.get(u.id);
+      const desativado = u.role === CARGO_DESATIVADO;
+      return {
+        id: u.id, name: u.name, email: u.email, createdAt: u.createdAt, pending: isInvitePending(u.passwordHash),
+        // Conta desativada aparece com o cargo que tinha, marcada como desativada.
+        role: desativado ? f?.cargoAnterior || "ldr" : u.role,
+        desativado,
+        desativadoEm: desativado ? f?.desativadoEm ?? null : null,
+        desativadoPor: desativado ? f?.desativadoPorNome ?? null : null,
+        motivo: desativado ? f?.motivo ?? null : null,
+        ultimoAcesso: f?.ultimoAcesso ?? null,
+        concedidoPor: f?.concedidoPorNome ?? null,
+      };
+    })
   );
 }
 
 // Convida um novo usuário (admin): define nome, e-mail e CARGO. NÃO define senha —
 // a pessoa define a própria senha pelo link do convite. Retorna o inviteLink.
 export async function POST(req: Request) {
-  const { deny } = await requireAdmin();
+  const { session, deny } = await requireAdmin();
   if (deny) return deny;
+  const ator = atorDaSessao(session);
 
   const body = await req.json().catch(() => ({}));
   const email = String(body?.email || "").toLowerCase().trim();
@@ -50,6 +69,9 @@ export async function POST(req: Request) {
 
   // Pré-vendedor: vincula ao "Proprietário" do HubSpot (escopo da correção).
   if (role === "prevendedor") await setProprietarioDoUsuario(created.id, body?.proprietario ?? null);
+
+  await registrarConcessao(created.id, ator.atorId, ator.atorNome, created.name, created.email);
+  await registrarAuditoria({ ...ator, acao: "usuario.criado", alvoTipo: "usuario", alvoId: created.id, alvoNome: created.email, detalhes: { cargo: role } }, req);
 
   const inviteLink = buildInviteLink(req, token);
   const mail = await sendInviteEmail({ to: created.email, name: created.name, link: inviteLink, role: ROLE_LABELS[role] || role });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/guard";
 import { statusBackup, runBackup } from "@/lib/backup";
+import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -13,9 +14,10 @@ export async function GET() {
 }
 
 // Dispara um backup manual agora (admin) — útil para testar a configuração.
-export async function POST() {
-  const { deny } = await requireAdmin();
+export async function POST(req: Request) {
+  const { session, deny } = await requireAdmin();
   if (deny) return deny;
   const result = await runBackup();
+  await registrarAuditoria({ ...atorDaSessao(session), acao: "backup.gerado", alvoTipo: "backup", detalhes: { origem: "manual", ok: result.ok } }, req);
   return NextResponse.json(result);
 }

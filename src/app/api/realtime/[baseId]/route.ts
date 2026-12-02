@@ -1,4 +1,6 @@
 import { auth } from "@/auth";
+import { currentRole } from "@/lib/current-role";
+import { CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 import { join, publish } from "@/lib/realtime-hub";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +13,7 @@ async function quem() {
   const session = await auth();
   const u = session?.user as { id?: string; name?: string | null; email?: string | null } | undefined;
   if (!u?.id) return null;
+  if ((await currentRole(session)) === CARGO_DESATIVADO) return null; // conta desativada não acompanha planilha
   return { id: u.id, nome: u.name || u.email || "Usuário" };
 }
 

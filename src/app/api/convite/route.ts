@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { parseToken, verifyInvite } from "@/lib/invite";
+import { registrarAuditoria } from "@/lib/auditoria-geral";
 
 export const dynamic = "force-dynamic";
 
@@ -27,5 +28,6 @@ export async function POST(req: Request) {
 
   const passwordHash = await bcrypt.hash(password, 10);
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash, ...(name ? { name } : {}) } });
+  await registrarAuditoria({ acao: "senha.definida", atorId: user.id, atorNome: name || null, alvoTipo: "usuario", alvoId: user.id, detalhes: { via: "convite" } }, req);
   return NextResponse.json({ ok: true });
 }

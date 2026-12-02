@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { importAlunoABordo } from "@/lib/aluno-a-bordo";
+import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,5 +13,6 @@ export async function GET(req: Request) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
   const result = await importAlunoABordo();
+  await registrarAuditoria({ atorNome: "Sistema (agendado)", atorCargo: "sistema", acao: "integracao.aluno_a_bordo", alvoTipo: "integracao", alvoNome: "Aluno a Bordo", detalhes: { origem: "agendada", ok: result.ok, detalhe: result.detail ?? null, resumo: result.resumo ?? null } }, req);
   return NextResponse.json(result);
 }

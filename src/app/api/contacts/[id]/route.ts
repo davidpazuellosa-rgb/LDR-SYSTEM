@@ -7,6 +7,7 @@ import { REQUIRED_FIELDS } from "@/lib/completude";
 import { atualizarConclusao, linhaCompleta } from "@/lib/contact-fill";
 import { registrarCelulas } from "@/lib/auditoria";
 import { ensureBaseEventoTable } from "@/lib/base-eventos";
+import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
 
 // Quantas edições de célula o histórico guarda por base (rodízio).
 const HISTORICO_LIMITE = 7;
@@ -98,13 +99,14 @@ export async function PATCH(
 // Exclusão REVERSÍVEL (soft delete): marca deletedAt. A linha some das listagens,
 // mas pode ser restaurada (desfazer) pelo endpoint /restore.
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { deny } = await requirePermission("contacts.delete");
+  const { session, deny } = await requirePermission("contacts.delete");
   if (deny) return deny;
 
   const { id } = await params;
-  await prisma.contact.update({ where: { id }, data: { deletedAt: new Date() } });
+  const c = await prisma.contact.update({ where: { id }, data: { deletedAt: new Date() }, select: { baseId: true, cidade: true } });
+  await registrarAuditoria({ ...atorDaSessao(session), acao: "exclusao.contato", alvoTipo: "contato", alvoId: id, alvoNome: c.cidade, detalhes: { planilhaId: c.baseId } }, req);
   return NextResponse.json({ ok: true });
 }

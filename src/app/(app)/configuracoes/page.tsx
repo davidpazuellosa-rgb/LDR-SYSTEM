@@ -10,6 +10,7 @@ import UsersManager from "@/components/UsersManager";
 import { prisma } from "@/lib/prisma";
 import { isInvitePending } from "@/lib/invite";
 import { getMapaProprietarios, listarProprietarios } from "@/lib/user-proprietario";
+import { fichasDeUsuarios, CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
           }),
           getMapaProprietarios(),
           listarProprietarios(),
+          fichasDeUsuarios(),
         ])
       : null;
   const selfId = (session?.user as { id?: string } | undefined)?.id;
@@ -52,14 +54,23 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
 
         {usuarios ? (
           <UsersManager
-            initialUsers={usuarios[0].map((u) => ({
-              id: u.id,
-              name: u.name,
-              email: u.email,
-              role: u.role,
-              createdAt: u.createdAt.toISOString(),
-              pending: isInvitePending(u.passwordHash),
-            }))}
+            initialUsers={usuarios[0].map((u) => {
+              const f = usuarios[3].get(u.id);
+              const desativado = u.role === CARGO_DESATIVADO;
+              return {
+                id: u.id,
+                name: u.name,
+                email: u.email,
+                role: desativado ? f?.cargoAnterior || "ldr" : u.role,
+                createdAt: u.createdAt.toISOString(),
+                pending: isInvitePending(u.passwordHash),
+                desativado,
+                desativadoEm: desativado && f?.desativadoEm ? f.desativadoEm.toISOString() : null,
+                desativadoPor: desativado ? f?.desativadoPorNome ?? null : null,
+                motivo: desativado ? f?.motivo ?? null : null,
+                ultimoAcesso: f?.ultimoAcesso ? f.ultimoAcesso.toISOString() : null,
+              };
+            })}
             selfId={selfId || ""}
             proprietarios={usuarios[2]}
             proprietarioByUser={usuarios[1]}

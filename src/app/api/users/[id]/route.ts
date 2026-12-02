@@ -6,6 +6,7 @@ import { makeInvite, buildInviteLink } from "@/lib/invite";
 import { sendInviteEmail } from "@/lib/email";
 import { setProprietarioDoUsuario } from "@/lib/user-proprietario";
 import { invalidarCache } from "@/lib/mini-cache";
+import { registrarAuditoria, atorDaSessao, desativarUsuario, reativarUsuario, CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 
 // Edita um usuário (admin): nome, cargo, ou gera um novo link de convite/redefinição.
 // O admin NUNCA define a senha — só envia o link para a pessoa definir a própria.
@@ -19,6 +20,23 @@ export async function PATCH(
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const selfId = (session.user as { id?: string }).id;
+  const ator = atorDaSessao(session);
+
+  // Ação: reativar uma conta desativada (volta com o cargo que tinha).
+  if (body?.action === "reativar") {
+    const alvo = await prisma.user.findUnique({ where: { id }, select: { email: true, role: true } });
+    if (!alvo) return NextResponse.json({ error: "Usuário não encontrado." }, { status: 404 });
+    if (alvo.role !== CARGO_DESATIVADO) return NextResponse.json({ error: "Essa conta não está desativada." }, { status: 400 });
+    const r = await reativarUsuario(id);
+    invalidarCache(`role:${id}`);
+    await registrarAuditoria({ ...ator, acao: "usuario.reativado", alvoTipo: "usuario", alvoId: id, alvoNome: alvo.email, detalhes: { cargo: r?.cargo } }, req);
+    return NextResponse.json({ ok: true, role: r?.cargo });
+  }
+
+  // Conta desativada só pode ser reativada (não se edita cargo/nome de quem foi removido).
+  const atual = await prisma.user.findUnique({ where: { id }, select: { role: true, email: true, name: true } });
+  if (!atual) return NextResponse.json({ error: "Usuário não encontrado." }, { status: 404 });
+  if (atual.role === CARGO_DESATIVADO) return NextResponse.json({ error: "Conta desativada: reative antes de editar." }, { status: 400 });
 
   // Ação: (re)gerar link para a pessoa definir a senha. Coloca a conta em "pendente"
   // até ela definir uma nova senha pelo link.
@@ -29,6 +47,7 @@ export async function PATCH(
     await prisma.user.update({ where: { id }, data: { passwordHash: sentinel } });
     const inviteLink = buildInviteLink(req, token);
     const mail = await sendInviteEmail({ to: target.email, name: target.name, link: inviteLink, role: ROLE_LABELS[target.role] || target.role });
+    await registrarAuditoria({ ...ator, acao: "usuario.convite_reenviado", alvoTipo: "usuario", alvoId: id, alvoNome: target.email }, req);
     return NextResponse.json({ ok: true, inviteLink, emailSent: mail.sent, emailReason: mail.reason });
   }
 
@@ -48,11 +67,18 @@ export async function PATCH(
   });
   // Cargo mudou: não espera os 8s do cache expirarem sozinhos (ver src/lib/current-role.ts).
   if ("role" in data) invalidarCache(`role:${id}`);
+  if ("role" in data && data.role !== atual.role) {
+    await registrarAuditoria({ ...ator, acao: "usuario.cargo", alvoTipo: "usuario", alvoId: id, alvoNome: atual.email, detalhes: { de: atual.role, para: data.role } }, req);
+  }
+  if ("name" in data && data.name !== (atual.name || "")) {
+    await registrarAuditoria({ ...ator, acao: "usuario.nome", alvoTipo: "usuario", alvoId: id, alvoNome: atual.email, detalhes: { de: atual.name, para: data.name } }, req);
+  }
 
   // Vínculo com o "Proprietário" do HubSpot (Pré-vendedor). Se sair do cargo
   // prevendedor, o vínculo é removido.
   if (typeof body?.proprietario === "string") {
     await setProprietarioDoUsuario(id, body.proprietario);
+    await registrarAuditoria({ ...ator, acao: "usuario.proprietario", alvoTipo: "usuario", alvoId: id, alvoNome: atual.email, detalhes: { proprietario: body.proprietario } }, req);
   } else if (body?.role && body.role !== "prevendedor") {
     await setProprietarioDoUsuario(id, null);
   }
@@ -60,9 +86,11 @@ export async function PATCH(
   return NextResponse.json(user);
 }
 
-// Remove um usuário (admin). Não permite remover a si mesmo nem o último admin.
+// "Remove" um usuário (admin): DESATIVA a conta. Ela perde o acesso na hora, mas continua
+// guardada (data, motivo e quem desativou) e tudo o que a pessoa fez segue ligado ao nome dela.
+// Não permite desativar a si mesmo nem o último admin ativo.
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { session, deny } = await requireAdmin();
@@ -71,19 +99,25 @@ export async function DELETE(
   const { id } = await params;
   const selfId = (session.user as { id?: string }).id;
   if (id === selfId) {
-    return NextResponse.json({ error: "Você não pode remover a si mesmo." }, { status: 400 });
+    return NextResponse.json({ error: "Você não pode desativar a si mesmo." }, { status: 400 });
   }
+  const body = await req.json().catch(() => ({}));
+  const motivo = typeof body?.motivo === "string" && body.motivo.trim() ? body.motivo.trim().slice(0, 300) : null;
 
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target) return NextResponse.json({ error: "Usuário não encontrado." }, { status: 404 });
+  if (target.role === CARGO_DESATIVADO) return NextResponse.json({ error: "Essa conta já está desativada." }, { status: 400 });
 
   if (target.role === "admin") {
     const admins = await prisma.user.count({ where: { role: "admin" } });
     if (admins <= 1) {
-      return NextResponse.json({ error: "Não é possível remover o último administrador." }, { status: 400 });
+      return NextResponse.json({ error: "Não é possível desativar o último administrador." }, { status: 400 });
     }
   }
 
-  await prisma.user.delete({ where: { id } });
+  const ator = atorDaSessao(session);
+  await desativarUsuario(id, { id: ator.atorId, nome: ator.atorNome }, motivo);
+  invalidarCache(`role:${id}`);
+  await registrarAuditoria({ ...ator, acao: "usuario.desativado", alvoTipo: "usuario", alvoId: id, alvoNome: target.email, detalhes: { cargo: target.role, motivo } }, req);
   return NextResponse.json({ ok: true });
 }

@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { authConfig } from "@/auth.config";
 import { isInvitePending } from "@/lib/invite";
+import { registrarAuditoria, marcarAcesso, CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 
 async function ensureSeedAdmin(email: string, password: string) {
   const seedEmail = (process.env.SEED_ADMIN_EMAIL || "admin@sasi.com").toLowerCase().trim();
@@ -31,33 +32,54 @@ async function ensureSeedAdmin(email: string, password: string) {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
+  events: {
+    // Saída do sistema (botão Sair).
+    async signOut(msg) {
+      const t = ("token" in msg ? msg.token : null) as { id?: string; role?: string; email?: string; name?: string } | null;
+      if (t?.id) await registrarAuditoria({ acao: "logout", atorId: t.id, atorNome: t.name || t.email || null, atorCargo: t.role ?? null, alvoTipo: "usuario", alvoId: t.id });
+    },
+  },
   providers: [
     Credentials({
       credentials: {
         email: { label: "E-mail", type: "email" },
         password: { label: "Senha", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const email = String(credentials?.email || "").toLowerCase().trim();
         const password = String(credentials?.password || "");
         if (!email || !password) return null;
 
+        // Falha de login: registra o e-mail tentado (nunca a senha) para a auditoria.
+        const falhou = async (motivo: string, userId?: string | null) => {
+          await registrarAuditoria({ acao: "login.falha", atorId: userId ?? null, atorNome: email, alvoTipo: "usuario", alvoId: userId ?? null, alvoNome: email, detalhes: { motivo } }, request);
+          return null;
+        };
+
         const existingUser = await prisma.user.findUnique({ where: { email } });
         let user = existingUser || (await ensureSeedAdmin(email, password));
-        if (!user) return null;
+        if (!user) return falhou("e-mail desconhecido");
+
+        // Conta DESATIVADA (pessoa removida): não entra, mesmo com a senha certa.
+        if (user.role === CARGO_DESATIVADO) return falhou("conta desativada", user.id);
 
         // Conta convidada que ainda não definiu a senha não pode logar.
-        if (isInvitePending(user.passwordHash)) return null;
+        if (isInvitePending(user.passwordHash)) return falhou("convite pendente", user.id);
 
         let ok = await bcrypt.compare(password, user.passwordHash);
         if (!ok) {
           const seedAdmin = await ensureSeedAdmin(email, password);
-          if (!seedAdmin) return null;
+          if (!seedAdmin) return falhou("senha incorreta", user.id);
           user = seedAdmin;
           ok = true;
         }
 
-        if (!ok) return null;
+        if (!ok) return falhou("senha incorreta", user.id);
+
+        await Promise.all([
+          registrarAuditoria({ acao: "login.ok", atorId: user.id, atorNome: user.name || user.email, atorCargo: user.role, alvoTipo: "usuario", alvoId: user.id, alvoNome: user.email }, request),
+          marcarAcesso(user.id, user.name, user.email),
+        ]);
 
         return {
           id: user.id,

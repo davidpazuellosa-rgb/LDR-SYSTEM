@@ -7,6 +7,7 @@ import { ensureContactOrdemColuna } from "@/lib/contact-ordem";
 import { regiaoEfetiva } from "@/lib/completude";
 import { PAGINA_COL } from "@/lib/base-abas";
 import { buildBaseCsv, type ExportRow } from "@/lib/base-export";
+import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { deny } = await requirePermission("data.export");
+  const { session, deny } = await requirePermission("data.export");
   if (deny) return deny;
 
   const { id } = await params;
@@ -98,6 +99,7 @@ export async function GET(
   const slug = (s: string) => s.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "");
   const sufixo = [regiao && slug(regiao), uf && slug(uf)].filter(Boolean).join("_");
   const filename = slug(base.name) + (sufixo ? `_${sufixo}` : "") + ".csv";
+  await registrarAuditoria({ ...atorDaSessao(session), acao: "exportacao", alvoTipo: "planilha", alvoId: id, alvoNome: base.name, detalhes: { arquivo: filename, linhas: rows.length, uf: uf || null, regiao: regiao || null } }, req);
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

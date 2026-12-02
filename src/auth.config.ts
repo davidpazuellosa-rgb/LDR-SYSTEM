@@ -43,7 +43,7 @@ export const authConfig = {
       const isLoginPage = path.includes("/login");
       // Páginas públicas: quem foi convidado define a senha, e quem esqueceu a senha
       // pede/usa o link de recuperação — as duas acontecem sem login.
-      const isConvitePage = path.includes("/definir-senha") || path.includes("/recuperar-senha");
+      const isConvitePage = path.includes("/definir-senha") || path.includes("/recuperar-senha") || path.includes("/conta-desativada");
 
       if (isLoginPage) {
         // Já logado tentando ver o login -> manda pro dashboard.

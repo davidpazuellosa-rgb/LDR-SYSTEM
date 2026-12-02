@@ -14,7 +14,16 @@ type User = {
   role: string;
   createdAt: string | Date;
   pending?: boolean;
+  // Conta desativada (pessoa removida): perde o acesso, mas fica guardada com o histórico.
+  desativado?: boolean;
+  desativadoEm?: string | null;
+  desativadoPor?: string | null;
+  motivo?: string | null;
+  ultimoAcesso?: string | null;
 };
+
+const fmtData = (v?: string | null) =>
+  v ? new Date(v).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
 
 function asRole(role: string): Role {
   if (role === "admin") return "admin";
@@ -218,23 +227,58 @@ export default function UsersManager({
     }
   }
 
+  // "Remover" = DESATIVAR: a pessoa perde o acesso na hora, mas a conta e tudo o que ela fez ficam guardados.
   async function deleteUser(user: User) {
-    if (!(await dialog.confirm({ title: "Remover acesso?", message: user.email, confirmLabel: "Remover", danger: true }))) return;
+    const motivo = await dialog.prompt({
+      title: "Desativar o acesso?",
+      label: `${user.email}\n\nA pessoa perde o acesso na hora. A conta e tudo o que ela fez ficam guardados e você pode reativar depois. Motivo (opcional):`,
+      defaultValue: "",
+    });
+    if (motivo === null) return;
     setBusyId(user.id);
-    const loadingId = toast.loading("Removendo usuário...", user.email);
+    const loadingId = toast.loading("Desativando usuário...", user.email);
     try {
-      const res = await fetch(apiPath(`/api/users/${user.id}`), { method: "DELETE" });
+      const res = await fetch(apiPath(`/api/users/${user.id}`), {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ motivo }),
+      });
       const data = await res.json().catch(() => ({}));
       toast.dismiss(loadingId);
       if (res.ok) {
-        setUsers((prev) => prev.filter((item) => item.id !== user.id));
-        toast.success("Usuário removido.", user.email);
+        setUsers((prev) =>
+          prev.map((item) => (item.id === user.id ? { ...item, desativado: true, desativadoEm: new Date().toISOString(), motivo: motivo.trim() || null } : item))
+        );
+        toast.success("Acesso desativado.", user.email);
       } else {
-        toast.error("Não foi possível remover usuário.", data.error || `Erro ${res.status}.`);
+        toast.error("Não foi possível desativar o usuário.", data.error || `Erro ${res.status}.`);
       }
     } catch (err) {
       toast.dismiss(loadingId);
-      toast.error("Não foi possível remover usuário.", (err as Error).message);
+      toast.error("Não foi possível desativar o usuário.", (err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function reactivateUser(user: User) {
+    if (!(await dialog.confirm({ title: "Reativar o acesso?", message: `${user.email}\n\nA pessoa volta com o cargo que tinha.`, confirmLabel: "Reativar" }))) return;
+    setBusyId(user.id);
+    try {
+      const res = await fetch(apiPath(`/api/users/${user.id}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reativar" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setUsers((prev) => prev.map((item) => (item.id === user.id ? { ...item, desativado: false, desativadoEm: null, desativadoPor: null, motivo: null, role: data.role || item.role } : item)));
+        toast.success("Acesso reativado.", user.email);
+      } else {
+        toast.error("Não foi possível reativar.", data.error || `Erro ${res.status}.`);
+      }
+    } catch (err) {
+      toast.error("Não foi possível reativar.", (err as Error).message);
     } finally {
       setBusyId(null);
     }
@@ -289,13 +333,16 @@ export default function UsersManager({
                       {user.name || "Sem nome"}
                       {isSelf && <span className="ml-1.5 text-xs font-normal text-slate-400">(você)</span>}
                     </div>
+                    <div className="truncate text-[11px] text-slate-400">
+                      {user.pending ? "Ainda não entrou" : user.ultimoAcesso ? `Último acesso: ${fmtData(user.ultimoAcesso)}` : "Último acesso: sem registro"}
+                    </div>
                   </div>
                 </div>
                 <div className="truncate text-sm text-slate-600">{user.email}</div>
                 <div>
                   <select
                     value={asRole(user.role)}
-                    disabled={isSelf || busy}
+                    disabled={isSelf || busy || user.desativado}
                     onChange={(event) => changeRole(user, event.target.value as Role)}
                     className="w-40 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500 disabled:opacity-50"
                   >
@@ -321,7 +368,14 @@ export default function UsersManager({
                   )}
                 </div>
                 <div>
-                  {user.pending ? (
+                  {user.desativado ? (
+                    <span
+                      title={[user.desativadoEm && `Desativado em ${fmtData(user.desativadoEm)}`, user.desativadoPor && `por ${user.desativadoPor}`, user.motivo && `Motivo: ${user.motivo}`].filter(Boolean).join(" · ")}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-red-400" /> Desativado
+                    </span>
+                  ) : user.pending ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> Convite pendente
                     </span>
@@ -332,6 +386,17 @@ export default function UsersManager({
                   )}
                 </div>
                 <div className="flex items-center justify-end gap-1">
+                  {user.desativado ? (
+                    <button
+                      onClick={() => reactivateUser(user)}
+                      disabled={busy}
+                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50 disabled:opacity-40"
+                      title="Devolver o acesso, com o cargo que tinha"
+                    >
+                      Reativar
+                    </button>
+                  ) : (
+                  <>
                   {asRole(user.role) !== "admin" && (
                     <button
                       onClick={() => setMetaUser({ id: user.id, name: user.name || user.email })}
@@ -354,11 +419,13 @@ export default function UsersManager({
                     onClick={() => deleteUser(user)}
                     disabled={isSelf || busy}
                     className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400"
-                    title="Remover usuário"
-                    aria-label="Remover"
+                    title="Desativar acesso (a conta e o histórico ficam guardados)"
+                    aria-label="Desativar"
                   >
                     <TrashIcon />
                   </button>
+                  </>
+                  )}
                 </div>
               </div>
             );

@@ -5,6 +5,7 @@ import { headersPlanilhaNova } from "@/lib/base-columns";
 import { arquivarEApagarBase } from "@/lib/lixeira";
 import type { Prisma } from "@prisma/client";
 import { REGIOES_BRASIL, regiaoCanonica, tipoOrgao } from "@/lib/completude";
+import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
 
 // Cria/completa um "órgão": gera uma base vazia por região do Brasil ("{Órgão} - {Região}"),
 // pulando as regiões que o órgão já cobre (idempotente). Serve tanto para criar um órgão
@@ -86,5 +87,6 @@ export async function DELETE(req: Request) {
   // Cada planilha do órgão vai para a lixeira (restaurável por 30 dias).
   const u = session?.user as { id?: string; name?: string | null; email?: string | null } | undefined;
   for (const baseId of ids) await arquivarEApagarBase(baseId, { id: u?.id, nome: u?.name || u?.email });
+  await registrarAuditoria({ ...atorDaSessao(session), acao: "exclusao.orgao", alvoTipo: "orgao", alvoNome: nome, detalhes: { planilhas: ids.length, destino: "lixeira (30 dias)" } }, req);
   return NextResponse.json({ ok: true, apagadas: ids.length });
 }
