@@ -314,6 +314,7 @@ export default async function BasesPage({
       <PageHeader title={tipo} trail={[{ label: "Bases de Dados", href: "/bases" }, { label: tipo }]} />
       <div className="space-y-5 p-8">
         <RegioesGrid
+          admin={papel === "admin"}
           orgao={tipo}
           cards={regioesCards}
           avulsas={avulsas}

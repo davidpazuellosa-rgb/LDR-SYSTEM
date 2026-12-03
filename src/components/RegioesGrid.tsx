@@ -9,6 +9,7 @@ import CardMenu from "@/components/CardMenu";
 import { pctOf, tier, REGIOES_BRASIL } from "@/lib/completude";
 import { useVisao, VisaoToggle, ThSort, proximaOrd, type Ord } from "@/components/ListaUtils";
 import IconeMais from "@/components/IconeMais";
+import PontoDePartida, { type PartidaTipo } from "@/components/PontoDePartida";
 import ValidacaoResumo, { type ValidacaoContagem } from "@/components/ValidacaoResumo";
 
 export type RegiaoCard = {
@@ -45,7 +46,7 @@ function PlanilhaBadge({ has }: { has: boolean }) {
 
 export type PlanilhaAvulsa = { id: string; nome: string; total: number; done: number; validacao?: ValidacaoContagem };
 
-export default function RegioesGrid({ orgao, cards, voltar, avulsas = [] }: { orgao: string; cards: RegiaoCard[]; voltar?: React.ReactNode; avulsas?: PlanilhaAvulsa[] }) {
+export default function RegioesGrid({ orgao, cards, voltar, avulsas = [], admin = false }: { orgao: string; cards: RegiaoCard[]; voltar?: React.ReactNode; avulsas?: PlanilhaAvulsa[]; admin?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [creating, setCreating] = useState<string | null>(null);
@@ -53,6 +54,11 @@ export default function RegioesGrid({ orgao, cards, voltar, avulsas = [] }: { or
   const [menuNova, setMenuNova] = useState(false);
   const [avulsaOpen, setAvulsaOpen] = useState(false);
   const [avulsaNome, setAvulsaNome] = useState("");
+  // "Começar com" (em branco / estadual / municipal): só administrador.
+  const [partida, setPartida] = useState<PartidaTipo>("branco");
+  const [regioesSel, setRegioesSel] = useState<string[]>([]);
+  const [ufsSel, setUfsSel] = useState<string[]>([]);
+  const zerarPartida = () => { setPartida("branco"); setRegioesSel([]); setUfsSel([]); };
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menuNova) return;
@@ -84,14 +90,14 @@ export default function RegioesGrid({ orgao, cards, voltar, avulsas = [] }: { or
 
   // Cria a base "{orgao} - {regiao}" e abre a planilha. Usado pelo card "Sem planilha"
   // e pelo formulário "Nova região".
-  async function criarRegiao(nomeRegiao: string) {
+  async function criarRegiao(nomeRegiao: string, partidaEscolhida: PartidaTipo = "branco") {
     setCreating(nomeRegiao);
     const loadingId = toast.loading("Criando planilha...", `${orgao} · ${nomeRegiao}`);
     try {
       const res = await fetch(apiPath("/api/bases"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: `${orgao} - ${nomeRegiao}` }),
+        body: JSON.stringify({ name: `${orgao} - ${nomeRegiao}`, ...(partidaEscolhida !== "branco" ? { partida: partidaEscolhida, regioes: [nomeRegiao] } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       toast.dismiss(loadingId);
@@ -99,7 +105,7 @@ export default function RegioesGrid({ orgao, cards, voltar, avulsas = [] }: { or
         toast.error("Não foi possível criar a planilha.", data.error || `Erro ${res.status}.`);
         return;
       }
-      toast.success("Planilha criada.", `${orgao} · ${nomeRegiao}`);
+      toast.success("Planilha criada.", data.linhasCriadas ? `${orgao} · ${nomeRegiao} · ${data.linhasCriadas} linhas prontas` : `${orgao} · ${nomeRegiao}`);
       router.push(`/bases/${data.id}?regiao=${encodeURIComponent(nomeRegiao)}`);
     } catch (error) {
       toast.dismiss(loadingId);
@@ -112,20 +118,22 @@ export default function RegioesGrid({ orgao, cards, voltar, avulsas = [] }: { or
   async function criarAvulsa() {
     const nome = avulsaNome.trim();
     if (!nome) { toast.error("Informe o nome da planilha."); return; }
+    if (partida === "municipal" && regioesSel.length === 0 && ufsSel.length === 0) { toast.error("Escolha ao menos uma região ou estado."); return; }
     setCreating("__avulsa__");
     const loadingId = toast.loading("Criando planilha...", `${orgao} · ${nome}`);
     try {
       const res = await fetch(apiPath("/api/bases"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: `${orgao} - ${nome}`, avulsa: true }),
+        body: JSON.stringify({ name: `${orgao} - ${nome}`, avulsa: true, ...(partida !== "branco" ? { partida, regioes: regioesSel, ufs: ufsSel } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       toast.dismiss(loadingId);
       if (!res.ok) { toast.error("Não foi possível criar a planilha.", data.error || `Erro ${res.status}.`); return; }
-      toast.success("Planilha criada.", `${orgao} · ${nome}`);
+      toast.success("Planilha criada.", data.linhasCriadas ? `${orgao} · ${nome} · ${data.linhasCriadas} linhas prontas` : `${orgao} · ${nome}`);
       setAvulsaOpen(false);
       setAvulsaNome("");
+      zerarPartida();
       router.push(`/bases/${data.id}`);
     } catch (error) {
       toast.dismiss(loadingId);
@@ -327,9 +335,14 @@ export default function RegioesGrid({ orgao, cards, voltar, avulsas = [] }: { or
                 ))}
               </select>
             </label>
+            {admin && (
+              <div className="mt-4">
+                <PontoDePartida partida={partida} onPartida={setPartida} regioes={regioesSel} onRegioes={setRegioesSel} ufs={ufsSel} onUfs={setUfsSel} regiaoFixa={regiao} />
+              </div>
+            )}
             <div className="mt-6 flex justify-end gap-3">
               <button
-                onClick={() => setOpen(false)}
+                onClick={() => { setOpen(false); zerarPartida(); }}
                 disabled={!!creating}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
@@ -338,7 +351,9 @@ export default function RegioesGrid({ orgao, cards, voltar, avulsas = [] }: { or
               <button
                 onClick={() => {
                   setOpen(false);
-                  criarRegiao(regiao);
+                  const p = admin ? partida : "branco";
+                  zerarPartida();
+                  criarRegiao(regiao, p);
                 }}
                 disabled={!!creating}
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
@@ -411,8 +426,13 @@ export default function RegioesGrid({ orgao, cards, voltar, avulsas = [] }: { or
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
               />
             </label>
+            {admin && (
+              <div className="mt-4 max-h-[50vh] overflow-y-auto">
+                <PontoDePartida partida={partida} onPartida={setPartida} regioes={regioesSel} onRegioes={setRegioesSel} ufs={ufsSel} onUfs={setUfsSel} />
+              </div>
+            )}
             <div className="mt-6 flex justify-end gap-3">
-              <button onClick={() => { setAvulsaOpen(false); setAvulsaNome(""); }} disabled={!!creating} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancelar</button>
+              <button onClick={() => { setAvulsaOpen(false); setAvulsaNome(""); zerarPartida(); }} disabled={!!creating} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancelar</button>
               <button onClick={criarAvulsa} disabled={!!creating || !avulsaNome.trim()} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">Criar planilha</button>
             </div>
           </div>
