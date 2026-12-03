@@ -20,7 +20,9 @@ export type AcaoAuditoria =
   | "exportacao" | "importacao"
   | "exclusao.contato" | "exclusao.planilha" | "exclusao.orgao" | "exclusao.definitiva" | "restauracao"
   | "integracao.hubspot" | "integracao.aluno_a_bordo"
-  | "backup.gerado" | "sistema.auditoria_verificada";
+  | "usuario.removido_retroativo" | "convite.link_gerado"
+  | "backup.gerado" | "sistema.auditoria_verificada" | "sistema.auditoria_compactada"
+  | "auditoria.consulta" | "auditoria.exportacao";
 
 export type EventoAuditoria = {
   acao: AcaoAuditoria;
@@ -72,6 +74,24 @@ export async function ensureAuditoriaGeral() {
       "cargoAnterior" TEXT,
       "nome" TEXT,
       "email" TEXT
+    );`
+  );
+  // Um arquivo por tabela e mês: o que saiu do banco na compactação, com a prova (hash final da
+  // cadeia e SHA-256 do arquivo). A cadeia continua fechando: o 1º registro vivo aponta para o hashFinal daqui.
+  await prisma.$executeRawUnsafe(
+    `CREATE TABLE IF NOT EXISTS "AuditoriaArquivo" (
+      "tabela" TEXT NOT NULL,
+      "mes" TEXT NOT NULL,
+      "arquivo" TEXT NOT NULL,
+      "linhas" INTEGER NOT NULL,
+      "primeiroSeq" BIGINT,
+      "ultimoSeq" BIGINT,
+      "hashInicial" TEXT,
+      "hashFinal" TEXT,
+      "sha256" TEXT NOT NULL,
+      "em" TIMESTAMP(3) NOT NULL DEFAULT now(),
+      "removidoEm" TIMESTAMP(3),
+      PRIMARY KEY ("tabela","mes")
     );`
   );
   ensured = true;
@@ -156,25 +176,46 @@ export async function registrarAuditoria(ev: EventoAuditoria, req?: Request | nu
   }
 }
 
-export type ResultadoVerificacao = { ok: boolean; total: number; quebrouEmSeq: number | null; motivo: string | null };
+export type ResultadoVerificacao = { ok: boolean; total: number; quebrouEmSeq: number | null; motivo: string | null; arquivosMensais?: number };
 
-// Percorre a cadeia inteira e confere cada hash. Mostra o PRIMEIRO ponto adulterado.
-export async function verificarCadeia(): Promise<ResultadoVerificacao> {
-  await ensureAuditoriaGeral();
-  const linhas = await prisma.$queryRaw<(LinhaChain & { seq: bigint; hashAnterior: string; hash: string })[]>`
-    SELECT "seq","em","acao","atorId","atorNome","atorCargo","alvoTipo","alvoId","alvoNome","detalhes","ip","agente","hashAnterior","hash"
-    FROM "AuditoriaGeral" ORDER BY "seq" ASC`;
-  let esperadoAnterior: string | null = null; // null = aceita o primeiro (pode ser o marcador pós-compactação)
+type LinhaComHash = LinhaChain & { seq: bigint | number; hashAnterior: string; hash: string };
+
+// Confere uma sequência de linhas. `ancora` = hash que a 1ª linha deve apontar (null = aceita a 1ª).
+// Pura (sem banco): é o que os testes e a verificação de arquivos mensais usam.
+export function conferirLinhas(linhas: LinhaComHash[], ancora: string | null): { ok: boolean; quebrouEmSeq: number | null; motivo: string | null; ultimoHash: string | null } {
+  let esperado = ancora;
+  let ultimo: string | null = ancora;
   for (const l of linhas) {
-    if (esperadoAnterior !== null && l.hashAnterior !== esperadoAnterior) {
-      return { ok: false, total: linhas.length, quebrouEmSeq: Number(l.seq), motivo: "O registro anterior foi alterado ou removido (a cadeia não fecha)." };
+    if (esperado !== null && l.hashAnterior !== esperado) {
+      return { ok: false, quebrouEmSeq: Number(l.seq), motivo: "O registro anterior foi alterado ou removido (a cadeia não fecha).", ultimoHash: ultimo };
     }
     if (calcularHash(l.hashAnterior, l) !== l.hash) {
-      return { ok: false, total: linhas.length, quebrouEmSeq: Number(l.seq), motivo: "O conteúdo deste registro foi alterado depois de gravado." };
+      return { ok: false, quebrouEmSeq: Number(l.seq), motivo: "O conteúdo deste registro foi alterado depois de gravado.", ultimoHash: ultimo };
     }
-    esperadoAnterior = l.hash;
+    esperado = l.hash;
+    ultimo = l.hash;
   }
-  return { ok: true, total: linhas.length, quebrouEmSeq: null, motivo: null };
+  return { ok: true, quebrouEmSeq: null, motivo: null, ultimoHash: ultimo };
+}
+
+// Percorre a cadeia inteira e confere cada hash. Mostra o PRIMEIRO ponto adulterado.
+// Meses já compactados: confere que um mês começa onde o anterior terminou e que os registros
+// que ficaram no banco continuam do último mês arquivado.
+export async function verificarCadeia(): Promise<ResultadoVerificacao> {
+  await ensureAuditoriaGeral();
+  const arquivos = await prisma.$queryRaw<{ mes: string; primeiroSeq: bigint; hashInicial: string; hashFinal: string }[]>`
+    SELECT "mes","primeiroSeq","hashInicial","hashFinal" FROM "AuditoriaArquivo" WHERE "tabela" = 'AuditoriaGeral' ORDER BY "mes" ASC`;
+  for (let i = 1; i < arquivos.length; i++) {
+    if (arquivos[i].hashInicial !== arquivos[i - 1].hashFinal) {
+      return { ok: false, total: 0, quebrouEmSeq: Number(arquivos[i].primeiroSeq), motivo: `O arquivo de ${arquivos[i].mes} não continua de onde o de ${arquivos[i - 1].mes} terminou.`, arquivosMensais: arquivos.length };
+    }
+  }
+  const ancora = arquivos.length ? arquivos[arquivos.length - 1].hashFinal : null;
+  const linhas = await prisma.$queryRaw<LinhaComHash[]>`
+    SELECT "seq","em","acao","atorId","atorNome","atorCargo","alvoTipo","alvoId","alvoNome","detalhes","ip","agente","hashAnterior","hash"
+    FROM "AuditoriaGeral" ORDER BY "seq" ASC`;
+  const r = conferirLinhas(linhas, ancora);
+  return { ok: r.ok, total: linhas.length, quebrouEmSeq: r.quebrouEmSeq, motivo: r.motivo, arquivosMensais: arquivos.length };
 }
 
 // ---------- Ficha do usuário ----------

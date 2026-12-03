@@ -59,3 +59,62 @@ test("atorDaSessao", () => {
   assert.deepEqual(atorDaSessao({ user: { id: "1", name: null, email: "a@b", role: "admin" } }), { atorId: "1", atorNome: "a@b", atorCargo: "admin" });
   assert.deepEqual(atorDaSessao(null), { atorId: null, atorNome: null, atorCargo: null });
 });
+
+// ---- Fase 2: conferir cadeia com âncora (meses compactados) ----
+import { conferirLinhas } from "../src/lib/auditoria-geral";
+import { limiteDeCompactacao, mesDe, nomeDoArquivo } from "../src/lib/auditoria-arquivo";
+import { celulaCsv } from "../src/lib/auditoria-consulta";
+
+function cadeia(n: number, inicio = HASH_GENESIS) {
+  const out: (LinhaChain & { seq: number; hashAnterior: string; hash: string })[] = [];
+  let ant = inicio;
+  for (let i = 1; i <= n; i++) {
+    const l = base({ acao: "login.ok", atorNome: `p${i}`, em: new Date(Date.UTC(2026, 9, i)) });
+    const hash = calcularHash(ant, l);
+    out.push({ ...l, seq: i, hashAnterior: ant, hash });
+    ant = hash;
+  }
+  return out;
+}
+
+test("conferirLinhas: cadeia íntegra fecha e devolve o último hash", () => {
+  const c = cadeia(5);
+  const r = conferirLinhas(c, null);
+  assert.equal(r.ok, true);
+  assert.equal(r.ultimoHash, c[4].hash);
+});
+
+test("conferirLinhas: apagar um registro do meio é detectado", () => {
+  const c = cadeia(5);
+  const r = conferirLinhas([c[0], c[1], c[3], c[4]], null);
+  assert.equal(r.ok, false);
+  assert.equal(r.quebrouEmSeq, 4);
+});
+
+test("conferirLinhas: alterar o conteúdo é detectado", () => {
+  const c = cadeia(4);
+  c[2] = { ...c[2], atorNome: "outra pessoa" };
+  const r = conferirLinhas(c, null);
+  assert.equal(r.ok, false);
+  assert.equal(r.quebrouEmSeq, 3);
+});
+
+test("conferirLinhas: depois da compactação o 1º registro vivo precisa continuar do hash final arquivado", () => {
+  const c = cadeia(6);
+  const arquivado = c.slice(0, 3), vivos = c.slice(3);
+  assert.equal(conferirLinhas(vivos, arquivado[2].hash).ok, true);
+  assert.equal(conferirLinhas(vivos, "f".repeat(64)).ok, false);
+});
+
+test("limiteDeCompactacao: só meses INTEIROS fora dos 90 dias", () => {
+  const l = limiteDeCompactacao(new Date("2027-01-10T12:00:00Z")); // 90 dias antes = 12/10/2026 → começa em 01/10/2026
+  assert.equal(l.toISOString(), "2026-10-01T00:00:00.000Z");
+  assert.equal(mesDe(l), "2026-10");
+  assert.equal(nomeDoArquivo("AuditoriaGeral", "2026-09"), "auditoriageral-2026-09.jsonl.gz");
+});
+
+test("celulaCsv: aspas duplicadas e proteção contra fórmula", () => {
+  assert.equal(celulaCsv('a "b"'), '"a ""b"""');
+  assert.equal(celulaCsv("=1+1"), `"'=1+1"`);
+  assert.equal(celulaCsv(null), '""');
+});

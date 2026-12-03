@@ -44,6 +44,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/historico-correcoes": "Histórico de Correções",
   "/relatorios": "Relatórios",
   "/configuracoes": "Configurações",
+  "/auditoria": "Auditoria",
 };
 
 function fallbackTitle(pathname: string) {

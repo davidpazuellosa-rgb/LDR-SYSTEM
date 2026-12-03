@@ -94,17 +94,7 @@ export default function UsersManager({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [linkResult, setLinkResult] = useState<{ email: string; link: string; emailSent: boolean; reason?: string } | null>(null);
   const [metaUser, setMetaUser] = useState<{ id: string; name: string } | null>(null);
-
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success("Link copiado!", "Envie para a pessoa concluir o cadastro.");
-    } catch {
-      toast.error("Não consegui copiar.", "Selecione e copie o link manualmente.");
-    }
-  }
 
   async function createInvite() {
     setError(null);
@@ -128,8 +118,8 @@ export default function UsersManager({
       if (data.role === "prevendedor" && form.proprietario) setPropByUser((prev) => ({ ...prev, [data.id]: form.proprietario }));
       setOpen(false);
       setForm({ name: "", email: "", role: "ldr", proprietario: "" });
-      if (data.inviteLink) setLinkResult({ email: data.email, link: data.inviteLink, emailSent: !!data.emailSent, reason: data.emailReason });
-      toast.success(data.emailSent ? "Convite enviado por e-mail." : "Convite criado.", data.email);
+      if (data.emailSent) toast.success("Convite enviado por e-mail.", data.email);
+      else toast.error("Convite criado, mas o e-mail não saiu.", data.emailReason || "Use \"Gerar novo link\" para tentar o envio de novo.");
     } catch (err) {
       toast.dismiss(loadingId);
       const message = (err as Error).message;
@@ -213,12 +203,13 @@ export default function UsersManager({
       });
       const data = await res.json().catch(() => ({}));
       toast.dismiss(loadingId);
-      if (!res.ok || !data.inviteLink) {
+      if (!res.ok || !data.ok) {
         toast.error("Não foi possível gerar o link.", data.error || `Erro ${res.status}.`);
         return;
       }
       setUsers((prev) => prev.map((item) => (item.id === user.id ? { ...item, pending: true } : item)));
-      setLinkResult({ email: user.email, link: data.inviteLink, emailSent: !!data.emailSent, reason: data.emailReason });
+      if (data.emailSent) toast.success("Novo link enviado por e-mail.", user.email);
+      else toast.error("O e-mail não saiu.", data.emailReason || "Tente de novo em instantes.");
     } catch (err) {
       toast.dismiss(loadingId);
       toast.error("Não foi possível gerar o link.", (err as Error).message);
@@ -507,60 +498,6 @@ export default function UsersManager({
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
               >
                 {saving ? "Gerando..." : "Gerar convite"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: link gerado */}
-      {linkResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="mb-3 flex items-center gap-2">
-              <div className="grid h-9 w-9 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </div>
-              <h2 className="text-lg font-semibold text-slate-800">Link do convite</h2>
-            </div>
-            <p className="text-sm text-slate-500">
-              Envie este link para <span className="font-medium text-slate-700">{linkResult.email}</span>. Ele expira em 7 dias e
-              só pode ser usado uma vez para definir a senha.
-            </p>
-            <div className="mt-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
-              <input
-                readOnly
-                value={linkResult.link}
-                onFocus={(e) => e.currentTarget.select()}
-                className="min-w-0 flex-1 bg-transparent px-2 text-sm text-slate-600 outline-none"
-              />
-              <button
-                onClick={() => copy(linkResult.link)}
-                className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700"
-              >
-                Copiar
-              </button>
-            </div>
-            {linkResult.emailSent ? (
-              <p className="mt-3 text-xs text-emerald-600">✓ Enviado automaticamente por e-mail. O link acima serve de backup.</p>
-            ) : (
-              <div className="mt-3 space-y-1">
-                <p className="text-xs text-slate-400">
-                  Envio automático por e-mail não ativo — por enquanto, copie e envie o link manualmente.
-                </p>
-                {linkResult.reason && (
-                  <p className="rounded-md bg-amber-50 px-2 py-1 text-[11px] text-amber-700">Motivo: {linkResult.reason}</p>
-                )}
-              </div>
-            )}
-            <div className="mt-5 flex justify-end">
-              <button
-                onClick={() => setLinkResult(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Fechar
               </button>
             </div>
           </div>

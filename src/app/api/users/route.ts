@@ -42,7 +42,7 @@ export async function GET() {
 }
 
 // Convida um novo usuário (admin): define nome, e-mail e CARGO. NÃO define senha —
-// a pessoa define a própria senha pelo link do convite. Retorna o inviteLink.
+// a pessoa define a própria senha pelo link do convite. O link vai SÓ por e-mail para a pessoa convidada (não é devolvido ao administrador).
 export async function POST(req: Request) {
   const { session, deny } = await requireAdmin();
   if (deny) return deny;
@@ -75,5 +75,7 @@ export async function POST(req: Request) {
 
   const inviteLink = buildInviteLink(req, token);
   const mail = await sendInviteEmail({ to: created.email, name: created.name, link: inviteLink, role: ROLE_LABELS[role] || role });
-  return NextResponse.json({ ...created, pending: true, inviteLink, emailSent: mail.sent, emailReason: mail.reason });
+  // O link NUNCA volta para quem convidou: só a pessoa convidada (por e-mail) pode definir a própria senha.
+  await registrarAuditoria({ ...ator, acao: "convite.link_gerado", alvoTipo: "usuario", alvoId: created.id, alvoNome: created.email, detalhes: { emailEnviado: mail.sent } }, req);
+  return NextResponse.json({ ...created, pending: true, emailSent: mail.sent, emailReason: mail.reason });
 }
