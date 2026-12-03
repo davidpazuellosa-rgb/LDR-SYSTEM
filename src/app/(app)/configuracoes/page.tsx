@@ -12,15 +12,20 @@ import { isInvitePending } from "@/lib/invite";
 import { getMapaProprietarios, listarProprietarios } from "@/lib/user-proprietario";
 import { fichasDeUsuarios, CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 import Link from "next/link";
+import AuditoriaPainel from "@/components/AuditoriaPainel";
+import { currentRole } from "@/lib/current-role";
 
 export const dynamic = "force-dynamic";
 
-export default async function ConfiguracoesPage({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
+export default async function ConfiguracoesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
+  const abaPedida = Array.isArray(sp.aba) ? sp.aba[0] : sp.aba;
   const session = await auth();
   const admin = isAdmin((session?.user as { role?: string } | undefined)?.role);
   // "Usuários" é área sensível: só administrador (quem não é admin cai em "Geral").
-  const aba = sp.aba === "ldr-hub" ? "ldr-hub" : sp.aba === "usuarios" && admin ? "usuarios" : "geral";
+  // "Auditoria" também é área sensível: o cargo vale o do banco (não o do token de login).
+  const adminAtual = isAdmin(await currentRole(session));
+  const aba = abaPedida === "ldr-hub" ? "ldr-hub" : abaPedida === "usuarios" && admin ? "usuarios" : abaPedida === "auditoria" && adminAtual ? "auditoria" : "geral";
   const hubspotConfigured = isHubspotConfigured();
 
   // Aba "LDR Hub": a documentação do sistema. As partes internas (arquitetura, riscos, roadmap…)
@@ -49,10 +54,13 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
         <div className="flex gap-1 border-b border-slate-200">
           <Link href="/configuracoes" className={tab(aba === "geral")}>Geral</Link>
           {admin && <Link href="/configuracoes?aba=usuarios" className={tab(aba === "usuarios")}>Usuários</Link>}
+          {adminAtual && <Link href="/configuracoes?aba=auditoria" className={tab(aba === "auditoria")}>Auditoria</Link>}
           <Link href="/configuracoes?aba=ldr-hub" className={tab(aba === "ldr-hub")}>LDR Hub</Link>
         </div>
 
-        {usuarios ? (
+        {aba === "auditoria" ? (
+          <AuditoriaPainel sp={sp} session={session as Parameters<typeof AuditoriaPainel>[0]["session"]} />
+        ) : usuarios ? (
           <UsersManager
             initialUsers={usuarios[0].map((u) => {
               const f = usuarios[3].get(u.id);

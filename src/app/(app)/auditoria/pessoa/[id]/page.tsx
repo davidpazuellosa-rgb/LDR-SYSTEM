@@ -23,7 +23,7 @@ export default async function AuditoriaPessoaPage({ params }: { params: Promise<
     <>
       <PageHeader title={`Auditoria · ${r.nome}`} />
       <div className="space-y-6 p-8">
-        <Link href="/auditoria" className="text-sm text-indigo-600 hover:underline">← Voltar para a auditoria</Link>
+        <Link href="/configuracoes?aba=auditoria" className="text-sm text-indigo-600 hover:underline">← Voltar para Configurações → Auditoria</Link>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
