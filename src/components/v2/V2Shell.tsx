@@ -11,8 +11,9 @@ import { logout } from "@/app/(app)/logout-action";
 import Icone from "@/components/v2/Icone";
 import { menuDo, itemDoCaminho } from "@/components/v2/nav";
 import BuscaV2 from "@/components/v2/BuscaV2";
+import { lembrar } from "@/components/v2/lembrar";
+import FaixaMetas, { type FaixaMeta } from "@/components/v2/FaixaMetas";
 
-const CHAVE_MENU = "v2:menu-recolhido";
 
 function iniciais(nome: string) {
   const p = nome.trim().split(/\s+/).filter(Boolean);
@@ -22,25 +23,28 @@ function iniciais(nome: string) {
 export default function V2Shell({
   user,
   admin,
+  metas = [],
+  menuRecolhido = false,
+  faixaRecolhida = false,
   children,
 }: {
   user: { name?: string | null; email?: string | null };
   admin: boolean;
+  metas?: FaixaMeta[];
+  menuRecolhido?: boolean;
+  faixaRecolhida?: boolean;
   children: React.ReactNode;
 }) {
   const caminho = usePathname() || "/v2";
-  const [recolhido, setRecolhido] = useState(false);
+  const [recolhido, setRecolhido] = useState(menuRecolhido);
   const [contaAberta, setContaAberta] = useState(false);
   const contaRef = useRef<HTMLDivElement>(null);
   const nome = user.name || user.email || "Você";
   const atual = itemDoCaminho(caminho, admin);
 
-  useEffect(() => {
-    try { setRecolhido(localStorage.getItem(CHAVE_MENU) === "1"); } catch {}
-  }, []);
   function alternarMenu() {
     setRecolhido((v) => {
-      try { localStorage.setItem(CHAVE_MENU, v ? "0" : "1"); } catch {}
+      lembrar("v2_menu", !v);
       return !v;
     });
   }
@@ -147,6 +151,7 @@ export default function V2Shell({
                 )}
               </div>
             </header>
+            <FaixaMetas metas={metas} recolhidaInicial={faixaRecolhida} />
             <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-6">{children}</main>
           </div>
         </div>
