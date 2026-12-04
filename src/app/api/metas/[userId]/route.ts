@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/guard";
+import { avisar } from "@/lib/v2-avisos";
 import { ensureMetaTable } from "@/lib/meta";
 import { ufSigla } from "@/lib/uf";
 import { isCampanhaAtiva } from "@/lib/campanhas";
@@ -114,6 +115,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ userId: 
     prisma.meta.deleteMany({ where: { userId } }),
     ...(final.length ? [prisma.meta.createMany({ data: final })] : []),
   ]);
+
+  // Aviso no sino da V2 (a V1 continua com a bolinha de "meta nova" na barra lateral).
+  await avisar(userId, {
+    tipo: "meta",
+    titulo: final.length ? "Suas metas foram atualizadas" : "Suas metas foram removidas",
+    detalhe: final.length ? `${final.length} ${final.length === 1 ? "meta ativa" : "metas ativas"}. Confira em Minhas metas.` : null,
+    link: "/v2/minhas-metas",
+  });
 
   return NextResponse.json({ ok: true, count: final.length });
 }

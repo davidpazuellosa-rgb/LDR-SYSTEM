@@ -125,3 +125,25 @@ body {
 .dark .prd-doc th { background: #1a1f48; color: #9aa3c7; }
 .dark .prd-doc th, .dark .prd-doc td { border-color: #2a3163; }
 .dark .prd-doc tbody tr:nth-child(even) td { background: #141939; }
+
+/* ===== LDR Hub V2: cores em tokens (claro e escuro). As telas da V2 usam só estas variáveis. ===== */
+.v2 {
+  --v2-fundo: #f7f8fa; --v2-sup: #ffffff; --v2-linha: #e9edf3; --v2-hover: #f1f5f9;
+  --v2-pri: #0d2149; --v2-pri-txt: #ffffff; --v2-pri-suave: #e8edf8;
+  --v2-tinta: #0d2149; --v2-texto: #334155; --v2-mudo: #64748b; --v2-fraco: #94a3b8;
+  --v2-verde: #00a651; --v2-verde-suave: #e3f6ec; --v2-ambar: #d97706; --v2-ambar-suave: #fdf1dc;
+  --v2-vermelho: #e11d48; --v2-vermelho-suave: #fde8ed;
+  color-scheme: light;
+}
+.dark .v2 {
+  --v2-fundo: #0b1024; --v2-sup: #131a36; --v2-linha: #252e55; --v2-hover: #1b2348;
+  --v2-pri: #4b72d6; --v2-pri-txt: #ffffff; --v2-pri-suave: #1c2a4d;
+  --v2-tinta: #e6e9f5; --v2-texto: #cdd3e8; --v2-mudo: #a3acc9; --v2-fraco: #7c86a8;
+  --v2-verde: #2ec27a; --v2-verde-suave: #12301f; --v2-ambar: #f0a63a; --v2-ambar-suave: #3a2a10;
+  --v2-vermelho: #ff5a7d; --v2-vermelho-suave: #3a1522;
+  color-scheme: dark;
+}
+/* Densidade da V2 (Aparência): espaço vertical das linhas de listas e tabelas. */
+/* Só nas tabelas e listas da própria V2 (a planilha tem a densidade dela). */
+.v2-dens-compacta .v2-tabela tbody td, .v2-dens-compacta .v2-lista > li { padding-top: 5px; padding-bottom: 5px; }
+.v2-dens-confortavel .v2-tabela tbody td, .v2-dens-confortavel .v2-lista > li { padding-top: 14px; padding-bottom: 14px; }

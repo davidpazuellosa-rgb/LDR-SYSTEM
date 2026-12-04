@@ -1,4 +1,4 @@
-/* ARQUIVO GERADO por scripts/gerar-tema-escuro.mjs — não edite à mão. Tema escuro: 145 regras. */
+/* ARQUIVO GERADO por scripts/gerar-tema-escuro.mjs — não edite à mão. Tema escuro: 147 regras. */
 .dark .accent-indigo-600{accent-color:#a5b4fc}
 .dark .bg-amber-100{background-color:rgba(245,158,11,0.18)}
 .dark .bg-amber-300{background-color:rgba(245,158,11,0.36)}
@@ -33,6 +33,7 @@
 .dark .bg-violet-50{background-color:rgba(139,92,246,0.12)}
 .dark .bg-white{background-color:#171c42}
 .dark .bg-white\/15{background-color:rgba(23,28,66,0.15)}
+.dark .bg-white\/20{background-color:rgba(23,28,66,0.2)}
 .dark .bg-white\/5{background-color:rgba(23,28,66,0.05)}
 .dark .bg-zinc-100{background-color:#222850}
 .dark .bg-zinc-50{background-color:#1a1f48}
@@ -53,6 +54,7 @@
 .dark .border-slate-400\/70{border-color:rgba(74,83,144,0.7)}
 .dark .border-slate-50{border-color:#222850}
 .dark .border-white{border-color:#171c42}
+.dark .border-white\/20{border-color:rgba(23,28,66,0.2)}
 .dark .border-white\/40{border-color:rgba(23,28,66,0.4)}
 .dark .decoration-slate-300{text-decoration-color:#6b74a0}
 .dark .disabled\:bg-slate-100:disabled{background-color:#222850}

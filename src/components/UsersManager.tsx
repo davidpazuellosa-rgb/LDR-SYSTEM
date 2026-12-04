@@ -20,6 +20,8 @@ type User = {
   desativadoPor?: string | null;
   motivo?: string | null;
   ultimoAcesso?: string | null;
+  // Liberado para a V2 (o login manda para a V2; a V1 continua disponível).
+  v2?: boolean;
 };
 
 const fmtData = (v?: string | null) =>
@@ -252,6 +254,29 @@ export default function UsersManager({
     }
   }
 
+  async function toggleV2(user: User) {
+    const ligar = !user.v2;
+    setBusyId(user.id);
+    try {
+      const res = await fetch(apiPath(`/api/users/${user.id}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "v2", ligado: ligar }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setUsers((prev) => prev.map((item) => (item.id === user.id ? { ...item, v2: ligar } : item)));
+        toast.success(ligar ? "V2 ligada." : "V2 desligada.", ligar ? `${user.email} entra pela V2 no próximo acesso.` : `${user.email} volta para a V1.`);
+      } else {
+        toast.error("Não foi possível mudar a versão.", data.error || `Erro ${res.status}.`);
+      }
+    } catch (err) {
+      toast.error("Não foi possível mudar a versão.", (err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function reactivateUser(user: User) {
     if (!(await dialog.confirm({ title: "Reativar o acesso?", message: `${user.email}\n\nA pessoa volta com o cargo que tinha.`, confirmLabel: "Reativar" }))) return;
     setBusyId(user.id);
@@ -388,6 +413,15 @@ export default function UsersManager({
                     </button>
                   ) : (
                   <>
+                  <button
+                    onClick={() => toggleV2(user)}
+                    disabled={busy}
+                    aria-pressed={!!user.v2}
+                    className={`mr-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition disabled:opacity-40 ${user.v2 ? "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700" : "border-slate-200 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50"}`}
+                    title={user.v2 ? "Esta pessoa entra pela V2. Clique para voltar para a V1." : "Liberar a V2 para esta pessoa"}
+                  >
+                    {user.v2 ? "V2 ligada" : "Ligar V2"}
+                  </button>
                   {asRole(user.role) !== "admin" && (
                     <button
                       onClick={() => setMetaUser({ id: user.id, name: user.name || user.email })}

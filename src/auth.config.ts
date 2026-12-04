@@ -37,7 +37,8 @@ export const authConfig = {
   cookies: embeddedCookies,
   providers: [], // o provider real (com banco) fica no auth.ts
   callbacks: {
-    authorized({ auth, request: { nextUrl } }) {
+    authorized({ auth, request }) {
+      const { nextUrl } = request;
       const isLoggedIn = !!auth?.user;
       const path = nextUrl.pathname;
       const isLoginPage = path.includes("/login");
@@ -46,13 +47,19 @@ export const authConfig = {
       const isConvitePage = path.includes("/definir-senha") || path.includes("/recuperar-senha") || path.includes("/conta-desativada");
 
       if (isLoginPage) {
-        // Já logado tentando ver o login -> manda pro dashboard.
+        // Já logado tentando ver o login -> manda para a raiz, que escolhe V1 ou V2.
         // O subcaminho entra na mão: no middleware, `nextUrl.pathname` vem SEM o
         // basePath, e o Response.redirect não o reaplica.
-        if (isLoggedIn) return Response.redirect(new URL(`${subcaminho}/dashboard`, nextUrl));
+        if (isLoggedIn) return Response.redirect(new URL(`${subcaminho}/`, nextUrl));
         return true;
       }
       if (isConvitePage) return true;
+      // Quem está usando a V2 (cookie v2_modo=1, posto pela casca da V2) e segue um link de dentro de
+      // uma tela reaproveitada da V1 (planilha, Bases, Correções) continua na V2. O layout da V2 ainda
+      // confere se a pessoa está liberada; a V1 apaga o cookie de quem não está.
+      if (isLoggedIn && request.cookies.get("v2_modo")?.value === "1" && /^\/(bases|correcoes)(\/|$)/.test(path)) {
+        return Response.redirect(new URL(`${subcaminho}/v2${path}${nextUrl.search}`, nextUrl));
+      }
       // Qualquer outra página exige login
       return isLoggedIn;
     },

@@ -7,6 +7,8 @@ import { sendInviteEmail } from "@/lib/email";
 import { setProprietarioDoUsuario } from "@/lib/user-proprietario";
 import { invalidarCache } from "@/lib/mini-cache";
 import { registrarAuditoria, atorDaSessao, desativarUsuario, reativarUsuario, CARGO_DESATIVADO } from "@/lib/auditoria-geral";
+import { definirV2 } from "@/lib/v2";
+import { avisar } from "@/lib/v2-avisos";
 
 // Edita um usuário (admin): nome, cargo, ou gera um novo link de convite/redefinição.
 // O admin NUNCA define a senha — só envia o link para a pessoa definir a própria.
@@ -37,6 +39,15 @@ export async function PATCH(
   const atual = await prisma.user.findUnique({ where: { id }, select: { role: true, email: true, name: true } });
   if (!atual) return NextResponse.json({ error: "Usuário não encontrado." }, { status: 404 });
   if (atual.role === CARGO_DESATIVADO) return NextResponse.json({ error: "Conta desativada: reative antes de editar." }, { status: 400 });
+
+  // Ação: ligar ou desligar a V2 para esta pessoa (liberação por pessoa; a V1 continua igual).
+  if (body?.action === "v2") {
+    if (typeof body?.ligado !== "boolean") return NextResponse.json({ error: "Informe ligado: true ou false." }, { status: 400 });
+    await definirV2(id, body.ligado);
+    if (body.ligado) await avisar(id, { tipo: "sistema", titulo: "A V2 do LDR Hub foi liberada para você", detalhe: "Você entra pela V2 a partir de agora. A V1 continua no menu da sua conta.", link: "/v2" });
+    await registrarAuditoria({ ...ator, acao: body.ligado ? "usuario.v2_ligada" : "usuario.v2_desligada", alvoTipo: "usuario", alvoId: id, alvoNome: atual.email }, req);
+    return NextResponse.json({ ok: true, v2: body.ligado });
+  }
 
   // Ação: (re)gerar link para a pessoa definir a senha. Coloca a conta em "pendente"
   // até ela definir uma nova senha pelo link.

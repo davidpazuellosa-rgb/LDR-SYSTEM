@@ -12,7 +12,7 @@ export async function login(_prev: string | undefined, formData: FormData) {
     await signIn("credentials", {
       email,
       password,
-      redirectTo: `${appBasePath()}/dashboard`,
+      redirectTo: `${appBasePath()}/`, // a raiz escolhe V1 ou V2
     });
   } catch (error) {
     if (error instanceof AuthError) {
