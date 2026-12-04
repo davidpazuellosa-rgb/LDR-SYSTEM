@@ -20,15 +20,15 @@ function Pop({ aberto, fechar, rotulo, children }: { aberto: boolean; fechar: ()
   }, [aberto, fechar]);
   if (!aberto) return null;
   return (
-    <div ref={ref} role="dialog" aria-label={rotulo} className="absolute left-0 top-11 z-40 w-[300px] rounded-[14px] border border-[#e9edf3] bg-white p-3.5 shadow-lg">
+    <div ref={ref} role="dialog" aria-label={rotulo} className="absolute left-0 top-11 z-40 w-[300px] rounded-[14px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-3.5 shadow-lg">
       {children}
     </div>
   );
 }
 
 const chip = (on: boolean) =>
-  `rounded-full border px-2.5 py-1 text-xs font-medium ${on ? "border-[#0d2149] bg-[#0d2149] text-white" : "border-[#e9edf3] bg-white text-slate-500 hover:bg-slate-50 hover:text-[#0d2149]"}`;
-const botao = "inline-flex h-[38px] items-center gap-2 rounded-[10px] border border-[#e9edf3] bg-white px-3.5 font-medium text-slate-600 hover:border-slate-300 hover:text-[#0d2149]";
+  `rounded-full border px-2.5 py-1 text-xs font-medium ${on ? "border-[var(--v2-pri)] bg-[var(--v2-pri)] text-[var(--v2-pri-txt)]" : "border-[var(--v2-linha)] bg-[var(--v2-sup)] text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]"}`;
+const botao = "inline-flex h-[38px] items-center gap-2 rounded-[10px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] px-3.5 font-medium text-[var(--v2-mudo)] hover:border-[var(--v2-fraco)] hover:text-[var(--v2-tinta)]";
 
 export default function TabelaPadrao<T>({
   linhas,
@@ -64,7 +64,7 @@ export default function TabelaPadrao<T>({
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
-        <label className="flex h-[38px] min-w-[180px] flex-1 basis-[300px] items-center gap-2 rounded-[10px] border border-[#e9edf3] bg-white px-3 text-slate-400 focus-within:border-[#0d2149]">
+        <label className="flex h-[38px] min-w-[180px] flex-1 basis-[300px] items-center gap-2 rounded-[10px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] px-3 text-[var(--v2-fraco)] focus-within:border-[var(--v2-pri)]">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input
             type="search"
@@ -72,7 +72,7 @@ export default function TabelaPadrao<T>({
             onChange={(e) => setEstado((s) => ({ ...s, q: e.target.value }))}
             placeholder={placeholder}
             aria-label={placeholder}
-            className="min-w-0 flex-1 bg-transparent text-slate-700 outline-none placeholder:text-slate-400"
+            className="min-w-0 flex-1 bg-transparent text-[var(--v2-texto)] outline-none placeholder:text-[var(--v2-fraco)]"
           />
         </label>
         {filtros.length > 0 && (
@@ -80,12 +80,12 @@ export default function TabelaPadrao<T>({
             <button type="button" className={botao} aria-expanded={pop === "f"} onClick={() => setPop(pop === "f" ? null : "f")}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 5h16l-6 8v5l-4 2v-7z" /></svg>
               Filtros
-              {nFiltros > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#0d2149] px-1.5 text-[11px] font-bold text-white">{nFiltros}</span>}
+              {nFiltros > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[var(--v2-pri)] px-1.5 text-[11px] font-bold text-[var(--v2-pri-txt)]">{nFiltros}</span>}
             </button>
             <Pop aberto={pop === "f"} fechar={() => setPop(null)} rotulo="Filtros">
               {filtros.map((f, i) => (
                 <div key={f.chave} className={i ? "mt-3" : ""}>
-                  <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-slate-400">{f.titulo}</div>
+                  <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--v2-fraco)]">{f.titulo}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {[[TODOS, "Todos"] as [string, string], ...f.opcoes].map(([v, r]) => {
                       const on = (estado.filtros[f.chave] || TODOS) === v;
@@ -98,8 +98,8 @@ export default function TabelaPadrao<T>({
                   </div>
                 </div>
               ))}
-              <div className="mt-3 flex justify-end border-t border-[#e9edf3] pt-2.5">
-                <button type="button" className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100" onClick={() => setEstado((s) => ({ ...s, filtros: {} }))}>
+              <div className="mt-3 flex justify-end border-t border-[var(--v2-linha)] pt-2.5">
+                <button type="button" className="rounded-lg px-2.5 py-1 text-xs font-semibold text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)]" onClick={() => setEstado((s) => ({ ...s, filtros: {} }))}>
                   Limpar
                 </button>
               </div>
@@ -113,7 +113,7 @@ export default function TabelaPadrao<T>({
               Ordem: {ordemAtual?.titulo || "—"}
             </button>
             <Pop aberto={pop === "o"} fechar={() => setPop(null)} rotulo="Ordenar">
-              <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-slate-400">Ordenar por</div>
+              <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--v2-fraco)]">Ordenar por</div>
               <div className="flex flex-wrap gap-1.5">
                 {ordens.map((o) => {
                   const on = estado.ordem?.chave === o.chave;
@@ -124,7 +124,7 @@ export default function TabelaPadrao<T>({
                   );
                 })}
               </div>
-              <div className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-slate-400">Direção</div>
+              <div className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--v2-fraco)]">Direção</div>
               <div className="flex gap-1.5">
                 {([[1, "Crescente"], [-1, "Decrescente"]] as const).map(([d, r]) => {
                   const on = (estado.ordem?.dir ?? 1) === d;
@@ -142,13 +142,13 @@ export default function TabelaPadrao<T>({
         {acoes}
       </div>
 
-      <div className="overflow-hidden rounded-[14px] border border-[#e9edf3] bg-white">
+      <div className="overflow-hidden rounded-[14px] border border-[var(--v2-linha)] bg-[var(--v2-sup)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr>
                 {colunas.map((c) => (
-                  <th key={c.chave} className={`whitespace-nowrap border-b border-[#e9edf3] px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-slate-400 ${c.direita ? "text-right" : ""}`}>
+                  <th key={c.chave} className={`whitespace-nowrap border-b border-[var(--v2-linha)] px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--v2-fraco)] ${c.direita ? "text-right" : ""}`}>
                     {c.titulo}
                   </th>
                 ))}
@@ -156,11 +156,11 @@ export default function TabelaPadrao<T>({
             </thead>
             <tbody>
               {visiveis.map((l) => (
-                <tr key={chaveDa(l)} className="border-b border-[#e9edf3] last:border-0">
+                <tr key={chaveDa(l)} className="border-b border-[var(--v2-linha)] last:border-0">
                   {colunas.map((c, i) => (
                     <td
                       key={c.chave}
-                      className={`px-3 py-2.5 align-middle ${c.direita ? "text-right" : ""} ${i === 0 && destaque?.(l) === "alerta" ? "shadow-[inset_3px_0_0_#e11d48]" : ""}`}
+                      className={`px-3 py-2.5 align-middle ${c.direita ? "text-right" : ""} ${i === 0 && destaque?.(l) === "alerta" ? "shadow-[inset_3px_0_0_var(--v2-vermelho)]" : ""}`}
                     >
                       {c.celula(l)}
                     </td>
@@ -169,7 +169,7 @@ export default function TabelaPadrao<T>({
               ))}
               {visiveis.length === 0 && (
                 <tr>
-                  <td colSpan={colunas.length} className="px-3 py-8 text-center text-slate-400">{vazio}</td>
+                  <td colSpan={colunas.length} className="px-3 py-8 text-center text-[var(--v2-fraco)]">{vazio}</td>
                 </tr>
               )}
             </tbody>

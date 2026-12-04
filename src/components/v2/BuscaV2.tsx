@@ -120,7 +120,7 @@ export default function BuscaV2({ admin }: { admin: boolean }) {
         onClick={abrir}
         aria-label="Buscar (Ctrl+K)"
         title="Buscar (Ctrl+K)"
-        className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0d2149]"
+        className="grid h-9 w-9 place-items-center rounded-lg text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       </button>
@@ -129,7 +129,7 @@ export default function BuscaV2({ admin }: { admin: boolean }) {
 
   return (
     <div ref={caixa} className="relative w-[min(440px,60vw)]">
-      <label className="flex h-9 items-center gap-2 rounded-[10px] border border-[#0d2149] bg-white px-3 text-slate-400">
+      <label className="flex h-9 items-center gap-2 rounded-[10px] border border-[var(--v2-pri)] bg-[var(--v2-sup)] px-3 text-[var(--v2-fraco)]">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
         <input
           ref={campo}
@@ -142,14 +142,14 @@ export default function BuscaV2({ admin }: { admin: boolean }) {
           aria-activedescendant={achados[foco] ? `busca-v2-${foco}` : undefined}
           aria-label="Buscar páginas, planilhas, cidades e pessoas"
           placeholder="Buscar páginas, planilhas, cidades…"
-          className="min-w-0 flex-1 bg-transparent text-[13.5px] text-slate-700 outline-none placeholder:text-slate-400"
+          className="min-w-0 flex-1 bg-transparent text-[13.5px] text-[var(--v2-texto)] outline-none placeholder:text-[var(--v2-fraco)]"
         />
-        <kbd className="rounded border border-[#e9edf3] px-1.5 text-[10.5px] text-slate-400">Esc</kbd>
+        <kbd className="rounded border border-[var(--v2-linha)] px-1.5 text-[10.5px] text-[var(--v2-fraco)]">Esc</kbd>
       </label>
-      <div id="busca-v2-lista" role="listbox" className="absolute left-0 right-0 top-11 z-50 max-h-[420px] overflow-y-auto rounded-[14px] border border-[#e9edf3] bg-white p-1.5 shadow-lg">
+      <div id="busca-v2-lista" role="listbox" className="absolute left-0 right-0 top-11 z-50 max-h-[420px] overflow-y-auto rounded-[14px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-1.5 shadow-lg">
         {grupos.map((g) => (
           <div key={g.nome} className="mb-1">
-            <div className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">{g.nome}</div>
+            <div className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--v2-fraco)]">{g.nome}</div>
             {g.itens.map((a) => (
               <button
                 key={a.chave}
@@ -159,19 +159,19 @@ export default function BuscaV2({ admin }: { admin: boolean }) {
                 aria-selected={a.i === foco}
                 onMouseEnter={() => setFoco(a.i)}
                 onClick={() => ir(a)}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left ${a.i === foco ? "bg-[#e8edf8]" : ""}`}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left ${a.i === foco ? "bg-[var(--v2-pri-suave)]" : ""}`}
               >
                 <span className="min-w-0 flex-1">
-                  <b className="block truncate font-semibold text-[#0d2149]">{a.titulo}</b>
-                  {a.detalhe && <span className="block truncate text-[11.5px] text-slate-400">{a.detalhe}</span>}
+                  <b className="block truncate font-semibold text-[var(--v2-tinta)]">{a.titulo}</b>
+                  {a.detalhe && <span className="block truncate text-[11.5px] text-[var(--v2-fraco)]">{a.detalhe}</span>}
                 </span>
                 <Icone nome="seta" tamanho={14} />
               </button>
             ))}
           </div>
         ))}
-        {termo.trim().length >= 2 && carregando && <div className="px-2.5 py-2 text-[12px] text-slate-400">Buscando planilhas, cidades e pessoas…</div>}
-        {achados.length === 0 && !carregando && <div className="px-2.5 py-3 text-center text-slate-400">Nada encontrado para “{termo}”.</div>}
+        {termo.trim().length >= 2 && carregando && <div className="px-2.5 py-2 text-[12px] text-[var(--v2-fraco)]">Buscando planilhas, cidades e pessoas…</div>}
+        {achados.length === 0 && !carregando && <div className="px-2.5 py-3 text-center text-[var(--v2-fraco)]">Nada encontrado para “{termo}”.</div>}
       </div>
     </div>
   );

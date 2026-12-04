@@ -12,6 +12,7 @@ import Icone from "@/components/v2/Icone";
 import { menuDo, itemDoCaminho } from "@/components/v2/nav";
 import BuscaV2 from "@/components/v2/BuscaV2";
 import { lembrar } from "@/components/v2/lembrar";
+import Dica from "@/components/v2/Dica";
 import FaixaMetas, { type FaixaMeta } from "@/components/v2/FaixaMetas";
 
 
@@ -41,6 +42,15 @@ export default function V2Shell({
   const contaRef = useRef<HTMLDivElement>(null);
   const nome = user.name || user.email || "Você";
   const atual = itemDoCaminho(caminho, admin);
+  // Tema claro/escuro: o mesmo da V1 (classe .dark no <html>, guardada em localStorage "tema").
+  const [escuro, setEscuro] = useState(false);
+  useEffect(() => { setEscuro(document.documentElement.classList.contains("dark")); }, []);
+  function alternarTema() {
+    const v = !escuro;
+    setEscuro(v);
+    document.documentElement.classList.toggle("dark", v);
+    try { localStorage.setItem("tema", v ? "escuro" : "claro"); } catch {}
+  }
 
   function alternarMenu() {
     setRecolhido((v) => {
@@ -62,17 +72,17 @@ export default function V2Shell({
   return (
     <ToastProvider>
       <DialogProvider>
-        <div className="fixed inset-0 flex overflow-hidden bg-[#f7f8fa] text-[13.5px] text-slate-700">
+        <div className="v2 fixed inset-0 flex overflow-hidden bg-[var(--v2-fundo)] text-[13.5px] text-[var(--v2-texto)]">
           <aside
-            className={`flex shrink-0 flex-col border-r border-[#e9edf3] bg-white transition-[width] duration-200 ${recolhido ? "w-16" : "w-[236px]"}`}
+            className={`flex shrink-0 flex-col border-r border-[var(--v2-linha)] bg-[var(--v2-sup)] transition-[width] duration-200 ${recolhido ? "w-16" : "w-[236px]"}`}
             aria-label="Menu principal"
           >
-            <div className={`flex h-[62px] items-center gap-2.5 border-b border-[#e9edf3] ${recolhido ? "justify-center px-2" : "px-4"}`}>
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#0d2149] text-sm font-bold text-white">S</span>
+            <div className={`flex h-[62px] items-center gap-2.5 border-b border-[var(--v2-linha)] ${recolhido ? "justify-center px-2" : "px-4"}`}>
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--v2-pri)] text-sm font-bold text-[var(--v2-pri-txt)]">S</span>
               {!recolhido && (
                 <span className="leading-tight">
-                  <b className="block text-[13.5px] text-[#0d2149]">SASI</b>
-                  <span className="block text-[10px] uppercase tracking-[0.08em] text-slate-400">LDR Hub V2</span>
+                  <b className="block text-[13.5px] text-[var(--v2-tinta)]">SASI</b>
+                  <span className="block text-[10px] uppercase tracking-[0.08em] text-[var(--v2-fraco)]">LDR Hub V2</span>
                 </span>
               )}
             </div>
@@ -80,24 +90,25 @@ export default function V2Shell({
               {menuDo(admin).map((g, gi) => (
                 <div key={g.grupo}>
                   {recolhido ? (
-                    gi > 0 && <div className="mx-2 my-2.5 h-px bg-[#e9edf3]" />
+                    gi > 0 && <div className="mx-2 my-2.5 h-px bg-[var(--v2-linha)]" />
                   ) : (
-                    <div className="px-2.5 pb-1.5 pt-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">{g.grupo}</div>
+                    <div className="px-2.5 pb-1.5 pt-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--v2-fraco)]">{g.grupo}</div>
                   )}
                   {g.itens.map((i) => {
                     const ativo = atual?.item.slug === i.slug;
-                    return (
+                    const link = (
                       <Link
                         key={i.slug || "inicio"}
                         href={`/v2${i.slug ? "/" + i.slug : ""}`}
-                        title={recolhido ? i.titulo : undefined}
+                        aria-label={recolhido ? i.titulo : undefined}
                         aria-current={ativo ? "page" : undefined}
-                        className={`my-0.5 flex items-center gap-2.5 rounded-[10px] font-medium transition ${recolhido ? "mx-auto h-[42px] w-11 justify-center" : "px-2.5 py-2"} ${ativo ? "bg-[#0d2149] text-white" : "text-slate-500 hover:bg-slate-100 hover:text-[#0d2149]"}`}
+                        className={`my-0.5 flex items-center gap-2.5 rounded-[10px] font-medium transition ${recolhido ? "mx-auto h-[42px] w-11 justify-center" : "px-2.5 py-2"} ${ativo ? "bg-[var(--v2-pri)] text-[var(--v2-pri-txt)]" : "text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]"}`}
                       >
                         <Icone nome={i.icone} />
                         {!recolhido && <span className="truncate">{i.titulo}</span>}
                       </Link>
                     );
+                    return recolhido ? <Dica key={i.slug || "inicio"} texto={i.titulo}>{link}</Dica> : link;
                   })}
                 </div>
               ))}
@@ -105,19 +116,19 @@ export default function V2Shell({
           </aside>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="flex h-[62px] shrink-0 items-center gap-3 border-b border-[#e9edf3] bg-white px-4">
+            <header className="flex h-[62px] shrink-0 items-center gap-3 border-b border-[var(--v2-linha)] bg-[var(--v2-sup)] px-4">
               <button
                 type="button"
                 onClick={alternarMenu}
                 aria-label={recolhido ? "Abrir o menu" : "Recolher o menu"}
                 title={recolhido ? "Abrir o menu" : "Recolher o menu"}
-                className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0d2149]"
+                className="grid h-9 w-9 place-items-center rounded-lg text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]"
               >
                 <Icone nome="menu" />
               </button>
               <div className="min-w-0 leading-tight">
-                <div className="text-[11px] text-slate-400">{atual?.grupo || "V2"}</div>
-                <h1 className="truncate text-[16px] font-semibold text-[#0d2149]">{atual?.item.titulo || "LDR Hub V2"}</h1>
+                <div className="text-[11px] text-[var(--v2-fraco)]">{atual?.grupo || "V2"}</div>
+                <h1 className="truncate text-[16px] font-semibold text-[var(--v2-tinta)]">{atual?.item.titulo || "LDR Hub V2"}</h1>
               </div>
               <span className="flex-1" />
               <BuscaV2 admin={admin} />
@@ -129,21 +140,25 @@ export default function V2Shell({
                   aria-expanded={contaAberta}
                   aria-label={`Sua conta: ${nome}`}
                   title={nome}
-                  className="grid h-9 w-9 place-items-center rounded-full bg-[#0d2149] text-[12.5px] font-bold text-white ring-2 ring-white ring-offset-1 ring-offset-[#e9edf3]"
+                  className="grid h-9 w-9 place-items-center rounded-full bg-[var(--v2-pri)] text-[12.5px] font-bold text-[var(--v2-pri-txt)] ring-2 ring-[var(--v2-sup)] ring-offset-1 ring-offset-[var(--v2-linha)]"
                 >
                   {iniciais(nome)}
                 </button>
                 {contaAberta && (
-                  <div role="menu" aria-label="Sua conta" className="absolute right-0 top-11 z-50 w-64 rounded-[14px] border border-[#e9edf3] bg-white p-1.5 shadow-lg">
-                    <div className="border-b border-[#e9edf3] px-3 py-2.5">
-                      <b className="block truncate text-[#0d2149]">{nome}</b>
-                      {user.email && <span className="block truncate text-xs text-slate-500">{user.email}</span>}
+                  <div role="menu" aria-label="Sua conta" className="absolute right-0 top-11 z-50 w-64 rounded-[14px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-1.5 shadow-lg">
+                    <div className="border-b border-[var(--v2-linha)] px-3 py-2.5">
+                      <b className="block truncate text-[var(--v2-tinta)]">{nome}</b>
+                      {user.email && <span className="block truncate text-xs text-[var(--v2-mudo)]">{user.email}</span>}
                     </div>
-                    <Link role="menuitem" href="/dashboard" className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100 hover:text-[#0d2149]">
+                    <Link role="menuitem" href="/dashboard" className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">
                       <Icone nome="voltar" tamanho={17} />Abrir a V1
                     </Link>
+                    <button role="menuitem" type="button" onClick={alternarTema} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">{escuro ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4 12H2m20 0h-2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19" /></> : <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />}</svg>
+                      {escuro ? "Tema claro" : "Tema escuro"}
+                    </button>
                     <form action={logout}>
-                      <button role="menuitem" type="submit" className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-red-600 hover:bg-red-50">
+                      <button role="menuitem" type="submit" className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[var(--v2-vermelho)] hover:bg-[var(--v2-vermelho-suave)]">
                         <Icone nome="sair" tamanho={17} />Sair
                       </button>
                     </form>
