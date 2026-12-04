@@ -15,10 +15,12 @@ export default function AppShell({
   user,
   role,
   badges,
+  v2,
   children,
 }: {
   user: { name?: string | null; email?: string | null };
   role: string;
+  v2?: boolean;
   badges: { bases: number; pending: number; sugestoes: number; metasStatus: "ok" | "risco" | "atrasado" | null; metaNova: boolean };
   children: React.ReactNode;
 }) {
@@ -40,7 +42,7 @@ export default function AppShell({
       <div className="fixed inset-0 flex overflow-hidden bg-page">
         <Sidebar collapsed={collapsed} badges={badges} role={role} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <Topbar user={user} onToggle={() => setCollapsed((v) => !v)} />
+          <Topbar user={user} v2={v2} onToggle={() => setCollapsed((v) => !v)} />
           <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{children}</main>
         </div>
         <SystemAssistant />

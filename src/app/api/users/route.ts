@@ -6,6 +6,7 @@ import { makeInvite, isInvitePending, buildInviteLink } from "@/lib/invite";
 import { sendInviteEmail } from "@/lib/email";
 import { setProprietarioDoUsuario } from "@/lib/user-proprietario";
 import { registrarAuditoria, registrarConcessao, atorDaSessao, fichasDeUsuarios, CARGO_DESATIVADO } from "@/lib/auditoria-geral";
+import { usuariosNaV2 } from "@/lib/v2";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -15,12 +16,13 @@ export async function GET() {
   const { deny } = await requireAdmin();
   if (deny) return deny;
 
-  const [users, fichas] = await Promise.all([
+  const [users, fichas, naV2] = await Promise.all([
     prisma.user.findMany({
       orderBy: { createdAt: "asc" },
       select: { id: true, name: true, email: true, role: true, createdAt: true, passwordHash: true },
     }),
     fichasDeUsuarios(),
+    usuariosNaV2(),
   ]);
   return NextResponse.json(
     users.map((u) => {
@@ -36,6 +38,7 @@ export async function GET() {
         motivo: desativado ? f?.motivo ?? null : null,
         ultimoAcesso: f?.ultimoAcesso ?? null,
         concedidoPor: f?.concedidoPorNome ?? null,
+        v2: naV2.has(u.id),
       };
     })
   );

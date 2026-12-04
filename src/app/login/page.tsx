@@ -42,7 +42,7 @@ function LoginForm() {
         email: normalizedEmail,
         password,
         redirect: false,
-        callbackUrl: `${appBasePath()}/dashboard`,
+        callbackUrl: `${appBasePath()}/`, // a raiz escolhe V1 ou V2
       });
 
       if (result?.error) {
@@ -50,7 +50,7 @@ function LoginForm() {
         return;
       }
 
-      window.location.href = result?.url || `${appBasePath()}/dashboard`;
+      window.location.href = result?.url || `${appBasePath()}/`;
     } catch {
       setError("Não foi possível entrar agora. Atualize a página e tente novamente.");
     } finally {

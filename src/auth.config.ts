@@ -46,10 +46,10 @@ export const authConfig = {
       const isConvitePage = path.includes("/definir-senha") || path.includes("/recuperar-senha") || path.includes("/conta-desativada");
 
       if (isLoginPage) {
-        // Já logado tentando ver o login -> manda pro dashboard.
+        // Já logado tentando ver o login -> manda para a raiz, que escolhe V1 ou V2.
         // O subcaminho entra na mão: no middleware, `nextUrl.pathname` vem SEM o
         // basePath, e o Response.redirect não o reaplica.
-        if (isLoggedIn) return Response.redirect(new URL(`${subcaminho}/dashboard`, nextUrl));
+        if (isLoggedIn) return Response.redirect(new URL(`${subcaminho}/`, nextUrl));
         return true;
       }
       if (isConvitePage) return true;

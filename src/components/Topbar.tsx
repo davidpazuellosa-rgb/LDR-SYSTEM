@@ -62,7 +62,7 @@ function initials(name?: string | null, email?: string | null) {
 }
 
 // Cartão do usuário: clicar abre o menu com "Minhas informações" e "Sair".
-function UserMenu({ user }: { user: { name?: string | null; email?: string | null } }) {
+function UserMenu({ user, v2 }: { user: { name?: string | null; email?: string | null }; v2?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -107,6 +107,19 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
             </svg>
             Minhas informações
           </Link>
+          {v2 && (
+            <Link
+              href="/v2"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M15 10l5 5-5 5M4 4v7a4 4 0 0 0 4 4h12" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Abrir a V2
+            </Link>
+          )}
           <form action={logout}>
             <button type="submit" role="menuitem" className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-red-50 hover:text-red-600">
               <svg className="h-4 w-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -125,8 +138,10 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
 export default function Topbar({
   user,
   onToggle,
+  v2,
 }: {
   user: { name?: string | null; email?: string | null };
+  v2?: boolean;
   onToggle: () => void;
 }) {
   const pathname = usePathname();
@@ -175,7 +190,7 @@ export default function Topbar({
 
         <div className="mx-1 hidden h-8 w-px bg-slate-200 sm:block" />
 
-        <UserMenu user={user} />
+        <UserMenu user={user} v2={v2} />
       </div>
     </header>
   );

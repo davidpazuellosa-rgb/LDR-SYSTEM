@@ -17,6 +17,7 @@ export type AcaoAuditoria =
   | "senha.definida" | "senha.recuperada" | "senha.recuperacao_pedida"
   | "usuario.criado" | "usuario.nome" | "usuario.cargo" | "usuario.convite_reenviado"
   | "usuario.desativado" | "usuario.reativado" | "usuario.proprietario"
+  | "usuario.v2_ligada" | "usuario.v2_desligada"
   | "exportacao" | "importacao"
   | "exclusao.contato" | "exclusao.planilha" | "exclusao.orgao" | "exclusao.definitiva" | "restauracao"
   | "integracao.hubspot" | "integracao.aluno_a_bordo"
