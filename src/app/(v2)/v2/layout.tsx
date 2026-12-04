@@ -7,6 +7,7 @@ import { CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 import { usaV2 } from "@/lib/v2";
 import V2Shell from "@/components/v2/V2Shell";
 import { metasAtivas } from "@/lib/v2-meu-dia";
+import { lerPreferencias } from "@/lib/v2-preferencias";
 
 export const dynamic = "force-dynamic";
 
@@ -21,14 +22,14 @@ export default async function V2Layout({ children }: { children: React.ReactNode
   if (!(await usaV2(id))) redirect("/dashboard");
 
   const admin = isAdmin(role);
-  const metas = !admin && id ? await metasAtivas(id) : [];
+  const [metas, pref] = await Promise.all([!admin && id ? metasAtivas(id) : Promise.resolve([]), lerPreferencias(id || "")]);
   // Menu e faixa recolhidos vêm do cookie: a página já nasce do jeito que a pessoa deixou (sem piscar).
   const jar = await cookies();
   const menuRecolhido = jar.get("v2_menu")?.value === "1";
   const faixaRecolhida = jar.get("v2_faixa")?.value === "1";
 
   return (
-    <V2Shell user={{ name: session.user.name, email: session.user.email }} admin={admin} metas={metas} menuRecolhido={menuRecolhido} faixaRecolhida={faixaRecolhida}>
+    <V2Shell user={{ name: session.user.name, email: session.user.email }} admin={admin} metas={metas} menuRecolhido={menuRecolhido} faixaRecolhida={faixaRecolhida} userId={id || ""} pref={pref}>
       {children}
     </V2Shell>
   );

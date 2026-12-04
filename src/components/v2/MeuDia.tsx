@@ -85,7 +85,7 @@ export default function MeuDia({
           {proximas.length === 0 ? (
             <p className="py-6 text-center text-[var(--v2-fraco)]">Sem linhas pendentes nas planilhas das suas metas.</p>
           ) : (
-            <ul>
+            <ul className="v2-lista">
               {proximas.map((l) => (
                 <li key={l.id} className="flex items-center gap-3 border-b border-[var(--v2-linha)] py-2.5 last:border-0">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${l.faltam.length <= 2 ? "bg-[var(--v2-ambar)]" : "bg-[var(--v2-fraco)]"}`} aria-hidden="true" />

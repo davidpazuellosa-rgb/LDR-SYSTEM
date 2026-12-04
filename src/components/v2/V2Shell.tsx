@@ -14,13 +14,11 @@ import { menuDo, itemDoCaminho } from "@/components/v2/nav";
 import BuscaV2 from "@/components/v2/BuscaV2";
 import { lembrar } from "@/components/v2/lembrar";
 import Dica from "@/components/v2/Dica";
+import Avatar from "@/components/v2/Avatar";
+import { ACENTOS, PADRAO, type Preferencias } from "@/lib/v2-aparencia";
 import FaixaMetas, { type FaixaMeta } from "@/components/v2/FaixaMetas";
 
 
-function iniciais(nome: string) {
-  const p = nome.trim().split(/\s+/).filter(Boolean);
-  return ((p[0]?.[0] || "?") + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
-}
 
 // Título do topo: o da tela, quando ela informa (ex.: o nome da planilha, com a trilha de volta),
 // senão o item do menu. Links da trilha que apontam para telas que já existem na V2 ficam na V2.
@@ -62,6 +60,8 @@ export default function V2Shell({
   metas = [],
   menuRecolhido = false,
   faixaRecolhida = false,
+  userId = "",
+  pref = PADRAO,
   children,
 }: {
   user: { name?: string | null; email?: string | null };
@@ -69,6 +69,8 @@ export default function V2Shell({
   metas?: FaixaMeta[];
   menuRecolhido?: boolean;
   faixaRecolhida?: boolean;
+  userId?: string;
+  pref?: Preferencias;
   children: React.ReactNode;
 }) {
   const caminho = usePathname() || "/v2";
@@ -111,7 +113,13 @@ export default function V2Shell({
     <TitleProvider>
     <ToastProvider>
       <DialogProvider>
-        <div className="v2 fixed inset-0 flex overflow-hidden bg-[var(--v2-fundo)] text-[13.5px] text-[var(--v2-texto)]">
+        <div
+          className={`v2 v2-dens-${pref.densidade} fixed inset-0 flex overflow-hidden bg-[var(--v2-fundo)] text-[13.5px] text-[var(--v2-texto)]`}
+          style={{
+            ...(ACENTOS[pref.acento] ? ({ "--v2-pri": ACENTOS[pref.acento], "--v2-pri-suave": `color-mix(in srgb, ${ACENTOS[pref.acento]} 14%, var(--v2-sup))` } as React.CSSProperties) : {}),
+            ...(pref.texto !== "m" ? { zoom: pref.texto === "p" ? 0.92 : 1.08 } : {}),
+          }}
+        >
           <aside
             className={`flex shrink-0 flex-col border-r border-[var(--v2-linha)] bg-[var(--v2-sup)] transition-[width] duration-200 ${recolhido ? "w-16" : "w-[236px]"}`}
             aria-label="Menu principal"
@@ -178,9 +186,9 @@ export default function V2Shell({
                   aria-expanded={contaAberta}
                   aria-label={`Sua conta: ${nome}`}
                   title={nome}
-                  className="grid h-9 w-9 place-items-center rounded-full bg-[var(--v2-pri)] text-[12.5px] font-bold text-[var(--v2-pri-txt)] ring-2 ring-[var(--v2-sup)] ring-offset-1 ring-offset-[var(--v2-linha)]"
+                  className="rounded-full ring-2 ring-[var(--v2-sup)] ring-offset-1 ring-offset-[var(--v2-linha)]"
                 >
-                  {iniciais(nome)}
+                  <Avatar a={{ userId, nome, ...pref }} tamanho={36} />
                 </button>
                 {contaAberta && (
                   <div role="menu" aria-label="Sua conta" className="absolute right-0 top-11 z-50 w-64 rounded-[14px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-1.5 shadow-lg">
@@ -188,7 +196,10 @@ export default function V2Shell({
                       <b className="block truncate text-[var(--v2-tinta)]">{nome}</b>
                       {user.email && <span className="block truncate text-xs text-[var(--v2-mudo)]">{user.email}</span>}
                     </div>
-                    <Link role="menuitem" href="/dashboard" onClick={() => lembrar("v2_modo", false)} className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">
+                    <Link role="menuitem" href="/v2/aparencia" onClick={() => setContaAberta(false)} className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">
+                      <Icone nome="olho" tamanho={17} />Aparência
+                    </Link>
+                    <Link role="menuitem" href="/dashboard" onClick={() => lembrar("v2_modo", false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">
                       <Icone nome="voltar" tamanho={17} />Abrir a V1
                     </Link>
                     <button role="menuitem" type="button" onClick={alternarTema} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">

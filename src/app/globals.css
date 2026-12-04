@@ -143,3 +143,7 @@ body {
   --v2-vermelho: #ff5a7d; --v2-vermelho-suave: #3a1522;
   color-scheme: dark;
 }
+/* Densidade da V2 (Aparência): espaço vertical das linhas de listas e tabelas. */
+/* Só nas tabelas e listas da própria V2 (a planilha tem a densidade dela). */
+.v2-dens-compacta .v2-tabela tbody td, .v2-dens-compacta .v2-lista > li { padding-top: 5px; padding-bottom: 5px; }
+.v2-dens-confortavel .v2-tabela tbody td, .v2-dens-confortavel .v2-lista > li { padding-top: 14px; padding-bottom: 14px; }

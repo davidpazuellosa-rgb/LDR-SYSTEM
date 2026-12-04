@@ -144,7 +144,7 @@ export default function TabelaPadrao<T>({
 
       <div className="overflow-hidden rounded-[14px] border border-[var(--v2-linha)] bg-[var(--v2-sup)]">
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
+          <table className="v2-tabela w-full text-left">
             <thead>
               <tr>
                 {colunas.map((c) => (
