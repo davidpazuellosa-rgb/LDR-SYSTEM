@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiPath } from "@/lib/path";
-import { ufSigla, UFS_BRASIL } from "@/lib/uf";
+import { ufSigla, UFS_BRASIL, estadoDaCelula, ufSiglaEstrita } from "@/lib/uf";
 import { CONTACT_FIELDS } from "@/lib/contact-fields";
 import { completeOrder, orderColumns } from "@/lib/base-columns";
 import { STATUS_INCORRETO } from "@/lib/status";
@@ -899,8 +899,43 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
     ultimoAvisoTraco.current = Date.now();
     toast.error("Só hífen não conta como preenchido", `A linha não conclui. Se a informação não existe, escreva "${NAO_POSSUI}".`);
   }
+  // Estado decide a ABA da linha. Só entra UF (sigla ou nome, gravado como sigla); um site ou
+  // texto solto no Estado mandava a linha para uma aba nova ("HT", "Sem UF") e ela sumia da tela.
+  // Apagar o estado de uma linha que tem estado também é recusado (ela iria para "Sem UF").
+  const contactsRef = useRef(contacts);
+  contactsRef.current = contacts;
+  const avisoEstado = useRef(0);
+  function estadoAceito(id: string, value: string, avisar = true): string | null {
+    const e = estadoDaCelula(value);
+    const atual = String(contactsRef.current.find((c) => c.id === id)?.estado || "").trim();
+    const aviso = (t: string, d: string) => {
+      if (!avisar || Date.now() - avisoEstado.current < 4000) return;
+      avisoEstado.current = Date.now();
+      toast.error(t, d);
+    };
+    if (!e.ok) {
+      aviso("Isso não é um estado", 'A coluna Estado só aceita a UF, como "SE" ou "Sergipe". O texto parece ser de outra coluna (site, telefone…).');
+      return null;
+    }
+    if (!e.valor && atual) {
+      aviso("O Estado não pode ficar vazio", "Sem estado a linha sai desta aba. Para mudar, escreva a nova UF.");
+      return null;
+    }
+    if (!e.valor) return "";
+    // Mesmo estado escrito de outro jeito ("se", "Sergipe"): não muda nada, a linha fica na aba.
+    if (ufSiglaEstrita(atual) === e.valor) return atual;
+    // Estado diferente: grava no MESMO formato que a planilha já usa para essa UF ("Bahia" ou
+    // "BA"), para a linha cair na aba que já existe e não abrir uma aba repetida.
+    const jaUsado = contactsRef.current.find((c) => ufSiglaEstrita(String(c.estado || "")) === e.valor)?.estado;
+    return jaUsado ? String(jaUsado).trim() : e.valor;
+  }
   const saveCellValue = useCallback(
     (id: string, key: string, value: string) => {
+      if (key === "estado") {
+        const v = estadoAceito(id, value);
+        if (v === null) return;
+        value = v;
+      }
       if (soTracos(value) && exigidasRef.current.has(key)) avisarTraco();
       if (customKeySet.has(key)) saveCustomValue(id, key, value);
       else saveCell(id, key, value);
@@ -2418,11 +2453,25 @@ async function saveCell(id: string, key: string, value: string) {
 
   async function persistCells(todas: Array<{ id: string; key: string; value: string }>) {
     // Coluna de lista suspensa: valor fora da lista é RECUSADO (colar/digitar). Vazio pode.
-    const updates = todas.filter((u) => {
+    // Estado: normaliza para a sigla e recusa o que não é UF (ver estadoAceito).
+    let estadosRecusados = 0;
+    const normalizadas = todas.flatMap((u) => {
+      if (u.key !== "estado") return [u];
+      const v = estadoAceito(u.id, u.value, false);
+      if (v === null) { estadosRecusados++; return []; }
+      return [{ ...u, value: v }];
+    });
+    if (estadosRecusados > 0) {
+      toast.error(
+        estadosRecusados === 1 ? "1 valor recusado na coluna Estado" : `${estadosRecusados} valores recusados na coluna Estado`,
+        'A coluna Estado só aceita a UF, como "SE" ou "Sergipe", e não pode ficar vazia.',
+      );
+    }
+    const updates = normalizadas.filter((u) => {
       const col = customCols.find((c) => c.key === u.key);
       return !(col?.tipo === "lista") || valorValidoNaLista(col.opcoes, u.value);
     });
-    const recusadas = todas.length - updates.length;
+    const recusadas = normalizadas.length - updates.length;
     if (recusadas > 0) {
       toast.error(
         recusadas === 1 ? "Valor fora da lista" : `${recusadas} valores fora da lista`,

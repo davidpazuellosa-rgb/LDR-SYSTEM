@@ -8,6 +8,7 @@ import { atualizarConclusao, linhaCompleta } from "@/lib/contact-fill";
 import { registrarCelulas } from "@/lib/auditoria";
 import { ensureBaseEventoTable } from "@/lib/base-eventos";
 import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
+import { estadoDaCelula } from "@/lib/uf";
 
 // Quantas edições de célula o histórico guarda por base (rodízio).
 const HISTORICO_LIMITE = 7;
@@ -27,6 +28,15 @@ export async function PATCH(
   const data: Record<string, unknown> = {};
   for (const key of CONTACT_FIELD_KEYS) {
     if (key in body) data[key] = body[key] ? String(body[key]) : null;
+  }
+  // Estado decide a aba da linha: só entra UF (sigla ou nome, gravado como sigla). Um site ou
+  // texto solto no Estado jogava a linha para uma aba nova ("HT", "Sem UF") e ela sumia da tela.
+  if (typeof data.estado === "string") {
+    const e = estadoDaCelula(data.estado);
+    if (!e.ok) return NextResponse.json({ error: "Estado inválido: use a sigla da UF (ex.: SE) ou o nome do estado." }, { status: 400 });
+    // Grava como veio (só aparado): muitas planilhas usam o nome ("Bahia") e outras a sigla ("BA");
+    // a planilha já manda no formato que a aba usa. Aqui só se barra o que não é estado.
+    data.estado = data.estado.trim() || null;
   }
   // Formatação por célula (estilo planilha)
   if ("formats" in body) data.formats = body.formats ?? null;
