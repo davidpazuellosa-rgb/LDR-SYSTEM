@@ -37,6 +37,28 @@ export function ehUfValida(value?: string | null): boolean {
 }
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
+// Sigla SÓ quando o texto é mesmo um estado: "SE", "se", "Sergipe", "SERGIPE ", "Sergipe (SE)".
+// Qualquer outra coisa (um site, "7", um nome de cidade) devolve null — nunca chuta.
+// É a régua da célula Estado: a aba da planilha sai daqui, então um valor torto fazia a linha
+// "sumir" para uma aba nova (ex.: um site colado no Estado virava a aba "HT").
+export function ufSiglaEstrita(value?: string | null): string | null {
+  const raw = (value || "").trim();
+  if (!raw) return null;
+  const paren = raw.match(/\(\s*([A-Za-z]{2})\s*\)/);
+  if (paren && SIGLAS.has(paren[1].toUpperCase())) return paren[1].toUpperCase();
+  if (/^[A-Za-z]{2}$/.test(raw) && SIGLAS.has(raw.toUpperCase())) return raw.toUpperCase();
+  const semParen = norm(raw.replace(/\([^)]*\)/g, "").replace(/\s+/g, " "));
+  return NOME_PARA_UF[semParen] || null;
+}
+
+// Valor digitado/colado na célula Estado: vazio passa (""), estado vira sigla, o resto é recusado.
+export function estadoDaCelula(value?: string | null): { ok: true; valor: string } | { ok: false } {
+  const t = (value || "").trim();
+  if (!t) return { ok: true, valor: "" };
+  const uf = ufSiglaEstrita(t);
+  return uf ? { ok: true, valor: uf } : { ok: false };
+}
+
 export function ufSigla(value?: string | null): string {
   const raw = (value || "").trim();
   if (!raw) return "";
