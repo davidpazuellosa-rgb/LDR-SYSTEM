@@ -10,6 +10,7 @@ import { DialogProvider } from "@/components/Dialog";
 import { logout } from "@/app/(app)/logout-action";
 import Icone from "@/components/v2/Icone";
 import { menuDo, itemDoCaminho } from "@/components/v2/nav";
+import BuscaV2 from "@/components/v2/BuscaV2";
 
 const CHAVE_MENU = "v2:menu-recolhido";
 
@@ -115,6 +116,7 @@ export default function V2Shell({
                 <h1 className="truncate text-[16px] font-semibold text-[#0d2149]">{atual?.item.titulo || "LDR Hub V2"}</h1>
               </div>
               <span className="flex-1" />
+              <BuscaV2 admin={admin} />
               <div className="relative" ref={contaRef}>
                 <button
                   type="button"
