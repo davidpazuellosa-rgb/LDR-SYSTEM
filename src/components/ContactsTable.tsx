@@ -1472,6 +1472,14 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
     [visibleIds, contactById]
   );
 
+  // Linha ativa (onde está o cursor) avisada para fora da planilha por um evento do navegador.
+  // Quem quiser escuta (ex.: o painel de notas da V2); sem ouvinte, não faz nada.
+  const linhaAtivaId = focusCell ? visible[focusCell.row]?.id ?? null : null;
+  const linhaAtivaCidade = focusCell ? String(visible[focusCell.row]?.cidade || "") : "";
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("planilha:linha-ativa", { detail: { baseId, contactId: linhaAtivaId, cidade: linhaAtivaCidade } }));
+  }, [baseId, linhaAtivaId, linhaAtivaCidade]);
+
   // Estado de cada linha visível para as cores automáticas e para o botão "a preencher".
   // Mesma régua de "completa" do resto do sistema (visíveis + personalizadas, sem o Validado).
   const estadoPorLinha = useMemo(

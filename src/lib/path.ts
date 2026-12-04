@@ -26,6 +26,9 @@ function inferBrowserBasePath() {
   if (!first) return "";
 
   if (first === "sasi-ldr") return "/sasi-ldr";
+  // "/v2/..." é a V2 do próprio app, não um subcaminho do nginx (senão "/v2/bases/x" mandava as
+  // chamadas de API para "/v2/api/...").
+  if (first === "v2") return "";
   if (second && ROOT_ROUTES.has(second) && !ROOT_ROUTES.has(first)) return `/${first}`;
 
   return "";
