@@ -13,6 +13,7 @@ import Icone from "@/components/v2/Icone";
 import { menuDo, itemDoCaminho } from "@/components/v2/nav";
 import BuscaV2 from "@/components/v2/BuscaV2";
 import SinoV2 from "@/components/v2/SinoV2";
+import AbasV2 from "@/components/v2/AbasV2";
 import { lembrar } from "@/components/v2/lembrar";
 import Dica from "@/components/v2/Dica";
 import Avatar from "@/components/v2/Avatar";
@@ -150,6 +151,13 @@ export default function V2Shell({
                         href={`/v2${i.slug ? "/" + i.slug : ""}`}
                         aria-label={recolhido ? i.titulo : undefined}
                         aria-current={ativo ? "page" : undefined}
+                        onClick={(ev) => {
+                          // Ctrl/Cmd+clique: abre o item numa aba nova da V2 (como na maquete).
+                          if (ev.ctrlKey || ev.metaKey) {
+                            ev.preventDefault();
+                            window.dispatchEvent(new CustomEvent("v2:nova-aba", { detail: { url: `/v2${i.slug ? "/" + i.slug : ""}` } }));
+                          }
+                        }}
                         className={`my-0.5 flex items-center gap-2.5 rounded-[10px] font-medium transition ${recolhido ? "mx-auto h-[42px] w-11 justify-center" : "px-2.5 py-2"} ${ativo ? "bg-[var(--v2-pri)] text-[var(--v2-pri-txt)]" : "text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]"}`}
                       >
                         <Icone nome={i.icone} />
@@ -164,6 +172,7 @@ export default function V2Shell({
           </aside>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <AbasV2 admin={admin} />
             <header className="flex h-[62px] shrink-0 items-center gap-3 border-b border-[var(--v2-linha)] bg-[var(--v2-sup)] px-4">
               <button
                 type="button"
