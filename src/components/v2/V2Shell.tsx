@@ -12,6 +12,7 @@ import { logout } from "@/app/(app)/logout-action";
 import Icone from "@/components/v2/Icone";
 import { menuDo, itemDoCaminho } from "@/components/v2/nav";
 import BuscaV2 from "@/components/v2/BuscaV2";
+import SinoV2 from "@/components/v2/SinoV2";
 import { lembrar } from "@/components/v2/lembrar";
 import Dica from "@/components/v2/Dica";
 import Avatar from "@/components/v2/Avatar";
@@ -178,6 +179,7 @@ export default function V2Shell({
               </div>
               <span className="flex-1" />
               <BuscaV2 admin={admin} />
+              <SinoV2 />
               <div className="relative" ref={contaRef}>
                 <button
                   type="button"
