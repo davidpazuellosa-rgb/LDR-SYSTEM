@@ -19,6 +19,9 @@ export default function NotasLinha({ meId }: { meId: string }) {
   const [busca, setBusca] = useState<string | null>(null); // texto depois do @, enquanto escolhe
   const [enviando, setEnviando] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
+  // "Confirmar linha": a pessoa conferiu os dados; conta como linha atualizada nas metas por área.
+  const [revisada, setRevisada] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
 
   useEffect(() => {
     const ouvir = (e: Event) => {
@@ -40,6 +43,28 @@ export default function NotasLinha({ meId }: { meId: string }) {
   useEffect(() => {
     if (aberto && linha) carregar(linha.contactId);
   }, [aberto, linha, carregar]);
+
+  const idAtivo = linha?.contactId ?? null;
+  useEffect(() => {
+    setRevisada(null);
+    if (!idAtivo) return;
+    const ctrl = new AbortController();
+    fetch(apiPath(`/api/v2/revisao?contactId=${encodeURIComponent(idAtivo)}`), { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setRevisada(d?.revisadoEm ?? null))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [idAtivo]);
+
+  async function confirmar() {
+    if (!linha) return;
+    setConfirmando(true);
+    const r = await fetch(apiPath("/api/v2/revisao"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactId: linha.contactId }) }).catch(() => null);
+    setConfirmando(false);
+    if (!r?.ok) { toast.error("Não foi possível confirmar a linha.", "Tente de novo."); return; }
+    setRevisada((await r.json()).revisadoEm);
+    toast.success("Linha confirmada.", `${linha.cidade || "A linha"} conta como atualizada.`);
+  }
 
   function digitar(v: string) {
     setTexto(v);
@@ -73,6 +98,18 @@ export default function NotasLinha({ meId }: { meId: string }) {
 
   return (
     <>
+      {linha && (
+        <button
+          type="button"
+          onClick={confirmar}
+          disabled={confirmando}
+          className={`fixed bottom-5 right-[232px] z-40 inline-flex h-10 items-center gap-2 rounded-full border px-4 font-semibold shadow-lg disabled:opacity-50 ${revisada ? "border-[var(--v2-verde)] bg-[var(--v2-verde-suave)] text-[var(--v2-verde)]" : "border-[var(--v2-linha)] bg-[var(--v2-sup)] text-[var(--v2-tinta)] hover:bg-[var(--v2-hover)]"}`}
+          title={revisada ? `Confirmada em ${new Date(revisada).toLocaleDateString("pt-BR")}. Clique para confirmar de novo.` : "Conferi os dados desta linha"}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+          {revisada ? `Revisada em ${new Date(revisada).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}` : "Confirmar linha"}
+        </button>
+      )}
       <button
         type="button"
         onClick={() => setAberto((v) => !v)}

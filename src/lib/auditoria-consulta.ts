@@ -8,7 +8,7 @@ export const ROTULOS_ACAO: Record<string, string> = {
   "senha.definida": "Definiu a senha", "senha.recuperada": "Recuperou a senha", "senha.recuperacao_pedida": "Pediu recuperação de senha",
   "usuario.criado": "Convidou usuário", "usuario.nome": "Mudou nome de usuário", "usuario.cargo": "Mudou cargo de usuário",
   "usuario.convite_reenviado": "Reenviou convite", "usuario.desativado": "Desativou usuário", "usuario.reativado": "Reativou usuário",
-  "usuario.proprietario": "Mudou proprietário vinculado", "usuario.v2_ligada": "Ligou a V2 para usuário", "usuario.v2_desligada": "Voltou usuário para a V1", "usuario.removido_retroativo": "Remoção registrada depois (retroativa)",
+  "usuario.proprietario": "Mudou proprietário vinculado", "usuario.v2_ligada": "Ligou a V2 para usuário", "metas.areas": "Mudou as metas por área", "usuario.v2_desligada": "Voltou usuário para a V1", "usuario.removido_retroativo": "Remoção registrada depois (retroativa)",
   "convite.link_gerado": "Gerou convite",
   "exportacao": "Exportou dados", "importacao": "Importou planilha",
   "exclusao.contato": "Excluiu contato", "exclusao.planilha": "Excluiu planilha", "exclusao.orgao": "Excluiu órgão",
