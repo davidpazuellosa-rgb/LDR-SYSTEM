@@ -9,9 +9,13 @@ import { cached, invalidarCache } from "@/lib/mini-cache";
 export type Area = { id: string; nome: string; metaPct: number; ordem: number; icone: string };
 export type AreaComPct = Area & { linhas: number; atualizadas: number; pct: number; situacao: "ok" | "vez" | "fila"; posicao: number };
 
-let ensured = false;
-export async function ensureAreas() {
-  if (ensured) return;
+// Uma criação só, mesmo com várias chamadas ao mesmo tempo (o Postgres falha se duas criam a mesma tabela juntas).
+let ensuring: Promise<void> | null = null;
+export function ensureAreas(): Promise<void> {
+  ensuring ??= criarTabelasAreas().catch((e) => { ensuring = null; throw e; });
+  return ensuring;
+}
+async function criarTabelasAreas() {
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "Area" ("id" TEXT PRIMARY KEY, "nome" TEXT NOT NULL, "metaPct" INTEGER NOT NULL DEFAULT 90, "ordem" INTEGER NOT NULL DEFAULT 0, "icone" TEXT NOT NULL DEFAULT 'banco');`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "BaseArea" ("baseId" TEXT PRIMARY KEY, "areaId" TEXT NOT NULL, "confirmadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "LinhaRevisada" ("contactId" TEXT PRIMARY KEY, "revisadoEm" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "porId" TEXT);`);
@@ -21,7 +25,6 @@ export async function ensureAreas() {
   await prisma.$executeRawUnsafe(`INSERT INTO "Area" ("id","nome","metaPct","ordem","icone") VALUES
     ('saude','Saúde',90,1,'coracao'),('municipal','Municipal',90,2,'casa'),('estadual','Estadual',90,3,'mapa'),('educacao','Educação',85,4,'alvo')
     ON CONFLICT ("id") DO NOTHING;`);
-  ensured = true;
 }
 
 export async function lerConfig(chave: string, padrao: string): Promise<string> {
