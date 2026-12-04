@@ -27,6 +27,11 @@ export default function AppShell({
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
+  // Quem não está liberado para a V2 não fica preso no "modo V2" (cookie usado pelo middleware).
+  useEffect(() => {
+    if (!v2) document.cookie = "v2_modo=0; path=/; max-age=31536000; samesite=lax";
+  }, [v2]);
+
   // Ao entrar numa planilha (/bases/[id]) recolhe a sidebar para dar mais espaço;
   // fora dela volta expandida. O botão de alternar continua funcionando.
   useEffect(() => {

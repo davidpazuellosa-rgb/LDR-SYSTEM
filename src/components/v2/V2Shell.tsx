@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ToastProvider } from "@/components/Toast";
+import { TitleProvider, useTitle } from "@/components/TitleContext";
 import { DialogProvider } from "@/components/Dialog";
 import { logout } from "@/app/(app)/logout-action";
 import Icone from "@/components/v2/Icone";
@@ -19,6 +20,40 @@ import FaixaMetas, { type FaixaMeta } from "@/components/v2/FaixaMetas";
 function iniciais(nome: string) {
   const p = nome.trim().split(/\s+/).filter(Boolean);
   return ((p[0]?.[0] || "?") + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
+}
+
+// Título do topo: o da tela, quando ela informa (ex.: o nome da planilha, com a trilha de volta),
+// senão o item do menu. Links da trilha que apontam para telas que já existem na V2 ficam na V2.
+const NA_V2 = /^\/(bases|correcoes)(\/|$|\?)/;
+function TituloV2({ grupo, titulo }: { grupo: string; titulo: string }) {
+  const { title, trail, saved } = useTitle();
+  const temTrilha = trail.length > 0;
+  return (
+    <>
+      <div className="flex min-w-0 items-center gap-1 text-[11px] text-[var(--v2-fraco)]">
+        {temTrilha
+          ? trail.map((t, i) => (
+              <span key={i} className="flex min-w-0 items-center gap-1">
+                {i > 0 && <span aria-hidden="true">›</span>}
+                {t.href ? (
+                  <Link href={NA_V2.test(t.href) ? `/v2${t.href}` : t.href} className="truncate hover:text-[var(--v2-tinta)] hover:underline">{t.label}</Link>
+                ) : (
+                  <span className="truncate">{t.label}</span>
+                )}
+              </span>
+            ))
+          : grupo}
+      </div>
+      <h1 className="flex min-w-0 items-center gap-2 truncate text-[16px] font-semibold text-[var(--v2-tinta)]">
+        <span className="truncate">{temTrilha && title ? title : titulo}</span>
+        {temTrilha && saved && (
+          <span className={`shrink-0 text-[11px] font-normal ${saved.state === "error" ? "text-[var(--v2-vermelho)]" : "text-[var(--v2-fraco)]"}`}>
+            {saved.state === "saving" ? "Salvando…" : saved.state === "error" ? "Erro ao salvar" : `Salvo às ${new Date(saved.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`}
+          </span>
+        )}
+      </h1>
+    </>
+  );
 }
 
 export default function V2Shell({
@@ -44,7 +79,10 @@ export default function V2Shell({
   const atual = itemDoCaminho(caminho, admin);
   // Tema claro/escuro: o mesmo da V1 (classe .dark no <html>, guardada em localStorage "tema").
   const [escuro, setEscuro] = useState(false);
-  useEffect(() => { setEscuro(document.documentElement.classList.contains("dark")); }, []);
+  useEffect(() => {
+    setEscuro(document.documentElement.classList.contains("dark"));
+    lembrar("v2_modo", true); // links das telas reaproveitadas da V1 ficam na V2 (ver auth.config)
+  }, []);
   function alternarTema() {
     const v = !escuro;
     setEscuro(v);
@@ -70,6 +108,7 @@ export default function V2Shell({
   }, [contaAberta]);
 
   return (
+    <TitleProvider>
     <ToastProvider>
       <DialogProvider>
         <div className="v2 fixed inset-0 flex overflow-hidden bg-[var(--v2-fundo)] text-[13.5px] text-[var(--v2-texto)]">
@@ -127,8 +166,7 @@ export default function V2Shell({
                 <Icone nome="menu" />
               </button>
               <div className="min-w-0 leading-tight">
-                <div className="text-[11px] text-[var(--v2-fraco)]">{atual?.grupo || "V2"}</div>
-                <h1 className="truncate text-[16px] font-semibold text-[var(--v2-tinta)]">{atual?.item.titulo || "LDR Hub V2"}</h1>
+                <TituloV2 grupo={atual?.grupo || "V2"} titulo={atual?.item.titulo || "LDR Hub V2"} />
               </div>
               <span className="flex-1" />
               <BuscaV2 admin={admin} />
@@ -150,7 +188,7 @@ export default function V2Shell({
                       <b className="block truncate text-[var(--v2-tinta)]">{nome}</b>
                       {user.email && <span className="block truncate text-xs text-[var(--v2-mudo)]">{user.email}</span>}
                     </div>
-                    <Link role="menuitem" href="/dashboard" className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">
+                    <Link role="menuitem" href="/dashboard" onClick={() => lembrar("v2_modo", false)} className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">
                       <Icone nome="voltar" tamanho={17} />Abrir a V1
                     </Link>
                     <button role="menuitem" type="button" onClick={alternarTema} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)] hover:text-[var(--v2-tinta)]">
@@ -172,5 +210,6 @@ export default function V2Shell({
         </div>
       </DialogProvider>
     </ToastProvider>
+    </TitleProvider>
   );
 }
