@@ -1,11 +1,8 @@
-import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { currentRole } from "@/lib/current-role";
-import { getProprietarioDoUsuario } from "@/lib/user-proprietario";
 import PageHeader from "@/components/PageHeader";
 import CorrectionsList from "@/components/CorrectionsList";
 import CrmSync from "@/components/CrmSync";
-import { isCampanhaAtiva } from "@/lib/campanhas";
+import { carregarFilaCorrecoes } from "@/lib/correcoes-fila";
 import { SEM_CAMPANHA } from "@/components/CorrectionsList";
 import Link from "next/link";
 
@@ -14,59 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function CorrecoesPage({ searchParams }: { searchParams: Promise<{ sem?: string }> }) {
   const modoSem = (await searchParams).sem === "1";
   const session = await auth();
-  const u = session?.user as { id?: string; role?: string } | undefined;
-  const prevendedor = (await currentRole(session)) === "prevendedor";
-
-  // Pré-vendedor: só vê a fila do PROPRIETÁRIO vinculado a ele. Sem vínculo → nada.
-  const proprietario = prevendedor ? await getProprietarioDoUsuario(u?.id || "") : null;
-  const semVinculo = prevendedor && !proprietario;
-
-  // Só campanhas ATIVAS aparecem nesta tela (CorrectionsList ignora o resto). Antes o
-  // servidor mandava TODAS as ~8.900 pendências (≈5 MB por carregamento), das quais
-  // ~8.000 nunca eram exibidas (sem campanha ou de campanha inativa). Agora só vai o
-  // que aparece, e só os campos que a tela usa.
-  let pending: {
-    id: string;
-    oldValue: string | null;
-    reason: string | null;
-    contact: { id: string; cidade: string | null; estado: string | null; nomePrefeito: string | null; campanha: string | null; regiao: string | null; proprietario: string | null };
-  }[] = [];
-  const ondeSem = { OR: [{ campanha: null }, { campanha: "" }, { campanha: "-" }] };
-  const escopoProp = proprietario ? { proprietario } : {};
-  let semCampanha = 0;
-  if (!semVinculo && modoSem) {
-    // Grupo "Sem campanha": carregado só sob demanda (são milhares).
-    const rows = await prisma.correction.findMany({
-      where: { status: "pending", contact: { is: { ...ondeSem, ...escopoProp } } },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true, oldValue: true, reason: true,
-        contact: { select: { id: true, cidade: true, estado: true, nomePrefeito: true, campanha: true, regiao: true, proprietario: true } },
-      },
-    });
-    pending = rows.map((r) => ({ ...r, contact: { ...r.contact, campanha: SEM_CAMPANHA, regiao: r.contact.regiao?.trim() || "Sem região" } }));
-    semCampanha = pending.length;
-  } else if (!semVinculo) {
-    semCampanha = await prisma.correction.count({ where: { status: "pending", contact: { is: { ...ondeSem, ...escopoProp } } } });
-    const nomes = (await prisma.contact.findMany({ where: { campanha: { not: null } }, select: { campanha: true }, distinct: ["campanha"] }))
-      .map((c) => c.campanha as string)
-      .filter((c) => isCampanhaAtiva(c));
-    pending = nomes.length === 0 ? [] : await prisma.correction.findMany({
-      where: {
-        status: "pending",
-        contact: { is: { campanha: { in: nomes }, ...(proprietario ? { proprietario } : {}) } },
-      },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        oldValue: true,
-        reason: true,
-        contact: {
-          select: { id: true, cidade: true, estado: true, nomePrefeito: true, campanha: true, regiao: true, proprietario: true },
-        },
-      },
-    });
-  }
+  const { pending, semCampanha, prevendedor, semVinculo } = await carregarFilaCorrecoes(session, { semCampanha: modoSem, rotuloSem: SEM_CAMPANHA });
 
   return (
     <>
