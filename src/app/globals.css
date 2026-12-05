@@ -143,6 +143,24 @@ body {
   --v2-vermelho: #ff5a7d; --v2-vermelho-suave: #3a1522;
   color-scheme: dark;
 }
+.v2 { --v2-c-hif: #ffe3c2; --v2-c-hif-b: #f59e0b; --v2-c-nao: #e1e8f0; --v2-c-gra: #e9e1fb; --v2-c-gra-b: #8b5cf6; --v2-c-vaz: #fafbfc; --v2-sup2: #f6f8fb; }
+.dark .v2 { --v2-c-hif: #4a3411; --v2-c-hif-b: #f0a03a; --v2-c-nao: #222f47; --v2-c-gra: #2f2550; --v2-c-gra-b: #a78bfa; --v2-c-vaz: #0f1729; --v2-sup2: #182044; }
+/* Planilha da V2 (como na maquete): cabeçalho fixo, células com cor automática, linha concluída com ponto verde. */
+.v2-grade th { position: sticky; top: 0; z-index: 2; background: var(--v2-sup2); text-align: left; padding: 8px 10px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--v2-mudo); border-bottom: 1px solid var(--v2-linha); border-right: 1px solid var(--v2-linha); white-space: nowrap; }
+.v2-grade td { border-bottom: 1px solid var(--v2-linha); border-right: 1px solid var(--v2-linha); padding: 0; position: relative; }
+.v2-grade td.c { padding: 0 10px; cursor: cell; min-width: 130px; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-grade td.c.vaz { background: var(--v2-c-vaz); }
+.v2-grade td.c.hif { background: var(--v2-c-hif); box-shadow: inset 3px 0 var(--v2-c-hif-b); }
+.v2-grade td.c.nao { background: var(--v2-c-nao); color: var(--v2-mudo); font-style: italic; }
+.v2-grade td.c.gra { background: var(--v2-c-gra); box-shadow: inset 3px 0 var(--v2-c-gra-b); }
+.v2-grade td.c.sel { outline: 2px solid var(--v2-pri); outline-offset: -2px; }
+.v2-grade td.c.marc { background-image: linear-gradient(color-mix(in srgb, var(--v2-pri) 9%, transparent), color-mix(in srgb, var(--v2-pri) 9%, transparent)); }
+.v2-grade td.nm { padding: 0 10px; font-weight: 600; color: var(--v2-tinta); white-space: nowrap; }
+.v2-grade td.ck { width: 36px; text-align: center; }
+.v2-grade td.ac { padding: 0 6px; white-space: nowrap; width: 1%; }
+.v2-grade tr.ok td.city::before, .v2-grade tr.todo td.city::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; background: var(--v2-linha); }
+.v2-grade tr.ok td.city::before { background: var(--v2-verde); }
+.v2-grade tr:hover td { background-color: color-mix(in srgb, var(--v2-hover) 55%, transparent); }
 /* Densidade da V2 (Aparência): espaço vertical das linhas de listas e tabelas. */
 /* Só nas tabelas e listas da própria V2 (a planilha tem a densidade dela). */
 .v2-dens-compacta .v2-tabela tbody td, .v2-dens-compacta .v2-lista > li { padding-top: 5px; padding-bottom: 5px; }

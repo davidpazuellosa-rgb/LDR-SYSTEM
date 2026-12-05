@@ -1,0 +1,100 @@
+// Regras puras da planilha V2 (sem React): página de cada linha, páginas do rodapé, filtros da
+// barra (busca, só incompletas, filtro de escrita), cor automática da célula e colagem em bloco.
+import { ufSiglaEstrita } from "@/lib/uf";
+import { soTracos, valorConta, ehNaoPossui, suspeitasEscrita, ROTULO_MOTIVO } from "@/lib/valor-conta";
+import { PAGINA_COL, PREFIXO_PAGINA } from "@/lib/base-abas";
+
+export type Linha = { id: string; [k: string]: string | null | undefined };
+export type Valores = Record<string, Record<string, string>>; // colunas personalizadas: id → chave → valor
+export type CellFmt = { b?: boolean; i?: boolean; s?: boolean; color?: string; bg?: string; align?: "left" | "center" | "right" };
+export const SEM_UF = "__no_uf__";
+
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// Página da linha: a página nomeada (coluna oculta __pagina__) vence o estado.
+export function paginaDe(l: Linha, custom: Valores): string {
+  const p = custom[l.id]?.[PAGINA_COL];
+  if (p) return PREFIXO_PAGINA + p;
+  const e = (l.estado || "").trim();
+  return e ? ufSiglaEstrita(e) ?? e.toUpperCase() : SEM_UF;
+}
+
+// Linha sem nenhum dado (estado e região não contam: vêm sozinhos ao criar).
+export function linhaVazia(l: Linha, custom: Valores, chaves: string[]): boolean {
+  const cv = custom[l.id] || {};
+  return !chaves.some((k) => k !== "estado" && k !== "regiao" && valorConta(String(l[k] ?? cv[k] ?? "")));
+}
+
+// Páginas do rodapé: "Todas", depois as UFs (guardadas + as que têm linhas), "Sem UF" se alguma
+// linha com dado não tem estado, e as páginas nomeadas no fim. Cada uma com a contagem.
+export function paginasDoRodape(linhas: Linha[], custom: Valores, abas: string[], paginas: string[], vazia: (l: Linha) => boolean) {
+  const conta = new Map<string, number>();
+  let semUfComDado = false;
+  for (const l of linhas) {
+    const p = paginaDe(l, custom);
+    conta.set(p, (conta.get(p) || 0) + 1);
+    if (p === SEM_UF && !vazia(l)) semUfComDado = true;
+  }
+  const ufs = [...new Set([...abas, ...[...conta.keys()].filter((k) => k !== SEM_UF && !k.startsWith(PREFIXO_PAGINA))])].sort();
+  const lista: { chave: string; nome: string; n: number }[] = [{ chave: "", nome: "Todas", n: linhas.length }];
+  for (const u of ufs) lista.push({ chave: u, nome: u, n: conta.get(u) || 0 });
+  if (semUfComDado) lista.push({ chave: SEM_UF, nome: "Sem UF", n: conta.get(SEM_UF) || 0 });
+  for (const p of paginas) lista.push({ chave: PREFIXO_PAGINA + p, nome: p, n: conta.get(PREFIXO_PAGINA + p) || 0 });
+  return lista;
+}
+
+export type Escrita = "todas" | "traco" | "grafia";
+export function temTraco(l: Linha, custom: Valores, chaves: string[]) {
+  return chaves.some((k) => soTracos(String(l[k] ?? custom[l.id]?.[k] ?? "")));
+}
+export function temGrafia(l: Linha, custom: Valores, chaves: string[]) {
+  return chaves.some((k) => suspeitasEscrita(String(l[k] ?? custom[l.id]?.[k] ?? "")).length > 0);
+}
+
+export function filtrar(
+  linhas: Linha[],
+  custom: Valores,
+  o: { pagina: string; q: string; inc: boolean; escrita: Escrita; chaves: string[]; completa: (l: Linha) => boolean },
+): Linha[] {
+  const t = semAcento(o.q.trim());
+  return linhas.filter((l) => {
+    if (o.pagina && paginaDe(l, custom) !== o.pagina) return false;
+    if (o.inc && o.completa(l)) return false;
+    if (o.escrita === "traco" && !temTraco(l, custom, o.chaves)) return false;
+    if (o.escrita === "grafia" && !temGrafia(l, custom, o.chaves)) return false;
+    if (t) {
+      const txt = o.chaves.map((k) => String(l[k] ?? custom[l.id]?.[k] ?? "")).join(" ");
+      if (!semAcento(txt).includes(t)) return false;
+    }
+    return true;
+  });
+}
+
+// Classe automática da célula, como na maquete: hif (só traços) · nao (Não possui) · vaz (vazia,
+// só nas colunas que contam) · gra (escrita suspeita, só com o filtro de escrita ligado).
+export function classeCelula(v: string, conta: boolean, mostrarGrafia: boolean): "hif" | "nao" | "vaz" | "gra" | "" {
+  if (soTracos(v)) return "hif";
+  if (ehNaoPossui(v)) return "nao";
+  if (!valorConta(v)) return conta ? "vaz" : "";
+  if (mostrarGrafia && suspeitasEscrita(v).length) return "gra";
+  return "";
+}
+export function dicaCelula(v: string): string {
+  if (soTracos(v)) return "Só traços não conta: escreva Não possui";
+  const m = suspeitasEscrita(v);
+  return m.length ? `Escrita suspeita: ${m.map((x) => ROTULO_MOTIVO[x]).join(", ")}` : "";
+}
+
+// Texto colado (do Excel/Sheets: linhas por \n, colunas por \t) → matriz.
+export function lerColagem(txt: string): string[][] {
+  const linhas = txt.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
+  return linhas.map((l) => l.split("\t"));
+}
+
+// Telefone no padrão (00) 0000-0000 / (00) 00000-0000, só quando tem 10 ou 11 dígitos.
+export function formatoTelefone(v: string): string | null {
+  const d = v.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  return null;
+}

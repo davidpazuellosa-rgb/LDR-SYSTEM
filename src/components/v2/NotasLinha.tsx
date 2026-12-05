@@ -9,7 +9,7 @@ import { useToast } from "@/components/Toast";
 type Nota = { id: string; autorId: string; autorNome: string; texto: string; criadoEm: string };
 type Pessoa = { id: string; nome: string };
 
-export default function NotasLinha({ meId }: { meId: string }) {
+export default function NotasLinha({ meId, semBotao = false }: { meId: string; semBotao?: boolean }) {
   const toast = useToast();
   const [linha, setLinha] = useState<{ contactId: string; cidade: string } | null>(null);
   const [aberto, setAberto] = useState(false);
@@ -28,8 +28,10 @@ export default function NotasLinha({ meId }: { meId: string }) {
       const d = (e as CustomEvent<{ contactId: string | null; cidade: string }>).detail;
       setLinha(d?.contactId ? { contactId: d.contactId, cidade: d.cidade } : null);
     };
+    const abrir = () => setAberto(true); // ícone de notas da linha (planilha da V2)
     window.addEventListener("planilha:linha-ativa", ouvir);
-    return () => window.removeEventListener("planilha:linha-ativa", ouvir);
+    window.addEventListener("planilha:abrir-notas", abrir);
+    return () => { window.removeEventListener("planilha:linha-ativa", ouvir); window.removeEventListener("planilha:abrir-notas", abrir); };
   }, []);
 
   const carregar = useCallback(async (contactId: string) => {
@@ -103,14 +105,14 @@ export default function NotasLinha({ meId }: { meId: string }) {
           type="button"
           onClick={confirmar}
           disabled={confirmando}
-          className={`fixed bottom-5 right-[232px] z-40 inline-flex h-10 items-center gap-2 rounded-full border px-4 font-semibold shadow-lg disabled:opacity-50 ${revisada ? "border-[var(--v2-verde)] bg-[var(--v2-verde-suave)] text-[var(--v2-verde)]" : "border-[var(--v2-linha)] bg-[var(--v2-sup)] text-[var(--v2-tinta)] hover:bg-[var(--v2-hover)]"}`}
+          className={`fixed ${semBotao ? "bottom-[60px] right-7" : "bottom-5 right-[232px]"} z-40 inline-flex h-10 items-center gap-2 rounded-full border px-4 font-semibold shadow-lg disabled:opacity-50 ${revisada ? "border-[var(--v2-verde)] bg-[var(--v2-verde-suave)] text-[var(--v2-verde)]" : "border-[var(--v2-linha)] bg-[var(--v2-sup)] text-[var(--v2-tinta)] hover:bg-[var(--v2-hover)]"}`}
           title={revisada ? `Confirmada em ${new Date(revisada).toLocaleDateString("pt-BR")}. Clique para confirmar de novo.` : "Conferi os dados desta linha"}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
           {revisada ? `Revisada em ${new Date(revisada).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}` : "Confirmar linha"}
         </button>
       )}
-      <button
+      {!semBotao && <button
         type="button"
         onClick={() => setAberto((v) => !v)}
         aria-expanded={aberto}
@@ -119,9 +121,9 @@ export default function NotasLinha({ meId }: { meId: string }) {
       >
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h14v12l-4 4H5z" /><path d="M15 20v-4h4M8 9h8M8 13h5" /></svg>
         Notas{aberto && linha ? ` · ${linha.cidade || "linha"}` : ""}
-      </button>
+      </button>}
       {aberto && (
-        <section aria-label="Notas da linha" className="fixed bottom-[72px] right-5 z-40 flex max-h-[min(520px,70vh)] w-[min(380px,92vw)] flex-col rounded-[14px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] shadow-2xl">
+        <section aria-label="Notas da linha" className={`fixed ${semBotao ? "bottom-[110px]" : "bottom-[72px]"} right-5 z-40 flex max-h-[min(520px,70vh)] w-[min(380px,92vw)] flex-col rounded-[14px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] shadow-2xl`}>
           <header className="flex items-center gap-2 border-b border-[var(--v2-linha)] px-4 py-3">
             <h2 className="flex-1 truncate font-semibold text-[var(--v2-tinta)]">{linha ? `Notas · ${linha.cidade || "linha sem cidade"}` : "Notas"}</h2>
             <button type="button" onClick={() => setAberto(false)} aria-label="Fechar notas" className="grid h-8 w-8 place-items-center rounded-lg text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)]">
