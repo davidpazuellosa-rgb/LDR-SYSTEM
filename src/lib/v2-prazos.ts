@@ -9,6 +9,7 @@ import { OPERATOR_ROLES } from "@/lib/permissions";
 import { planilhasV2 } from "@/lib/v2-bases";
 import { cached, invalidarCache } from "@/lib/mini-cache";
 import { chaveDia } from "@/lib/v2-ldr-calc";
+import { listarMetasV2, comProgresso, metasSoV2DaPessoa, type MetaComProgresso } from "@/lib/v2-metas";
 
 export type PrazoV2 = {
   id: string; titulo: string; ate: string; resp: { id: string; nome: string } | null; ok: boolean; manual: boolean;
@@ -64,7 +65,15 @@ export async function listarPrazos(me: { id: string; nome: string }, admin: bool
     const ops = await prisma.user.findMany({ where: { id: { in: [...comMeta] }, role: { in: OPERATOR_ROLES } }, select: { id: true, name: true, email: true } });
     dasMetas = (await Promise.all(ops.map((o) => prazosDasMetas(o.id, nomeDe(o), o.id === me.id).catch(() => [])))).flat();
   } else dasMetas = await prazosDasMetas(me.id, me.nome, true).catch(() => []);
-  return [...manuais, ...dasMetas];
+  // Metas da V2 com data final viram prazo (admin vê todas; cada pessoa, as dela e as da equipe).
+  const comData: MetaComProgresso[] = (admin ? await comProgresso((await listarMetasV2()).filter((m) => m.periodo === "data")) : (await metasSoV2DaPessoa(me.id)).filter((m) => m.periodo === "data")).filter((m) => m.ate);
+  const dasMetasV2: PrazoV2[] = comData.map((m) => {
+    const so = m.para === "marcadas" && m.membros.length === 1 ? m.membros[0] : null;
+    const feito = !admin && m.para !== "grupo" ? m.membros.find((x) => x.id === me.id)?.feito ?? 0 : m.feito;
+    const alvo = !admin && m.para !== "grupo" ? m.qtd : m.alvo;
+    return { id: `mv2:${m.id}`, titulo: `Meta: ${m.nome}`, ate: m.ate!, resp: so ? { id: so.id, nome: so.nome } : null, ok: alvo > 0 && feito >= alvo, manual: false, progresso: { feito, alvo, un: m.conta === "correcoes" ? "correções" : m.conta === "validacoes" ? "validações" : "linhas" }, link: { url: admin ? "/v2/metas" : "/v2/minhas-metas", rotulo: "Ver meta" } };
+  });
+  return [...manuais, ...dasMetas, ...dasMetasV2];
 }
 
 export const DATA_OK = /^\d{4}-\d{2}-\d{2}$/;

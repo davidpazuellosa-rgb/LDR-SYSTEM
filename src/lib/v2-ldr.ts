@@ -12,6 +12,7 @@ import { CONTACT_FIELD_KEYS } from "@/lib/contact-fields";
 import { valorConta, soTracos, suspeitasEscrita } from "@/lib/valor-conta";
 import { ufSigla } from "@/lib/uf";
 import { cached } from "@/lib/mini-cache";
+import { metasSoV2DaPessoa } from "@/lib/v2-metas";
 import { serie, metaDiaria, sequencia, melhorFaixa, diasFortes, tempoPorLinha, fatiaDoTopo, chaveDia } from "@/lib/v2-ldr-calc";
 
 type Fill = { porId: string; em: Date; contactId: string };
@@ -76,6 +77,15 @@ export async function dadosMinhasMetas(meId: string) {
     const feito = l.reduce((s, a) => s + a.feito, 0), alvo = l.reduce((s, a) => s + a.alvo, 0), esperado = l.reduce((s, a) => s + a.esperado, 0);
     return { prazo, titulo: prazo === "diaria" ? "Hoje" : prazo === "semanal" ? "Semana" : "Mês", feito, alvo, projecao: esperado > 0 ? Math.round((feito * alvo) / esperado) : feito, itens: l.map((a) => ({ rotulo: a.rotulo, feito: a.feito, alvo: a.alvo })) };
   }).filter((g) => g.itens.length > 0);
+  // Metas que só a V2 calcula (equipe somando, até uma data, sem planilha): um painel cada.
+  const agora = Date.now();
+  for (const m of await metasSoV2DaPessoa(meId).catch(() => [])) {
+    const ini = new Date(m.inicio).getTime(), fim = new Date(m.fim).getTime();
+    const decorrido = Math.min(1, Math.max(0.01, (agora - ini) / (fim - ini)));
+    const feito = m.para === "grupo" ? m.feito : m.membros.find((x) => x.id === meId)?.feito ?? 0;
+    const titulo = `${m.nome}${m.periodo === "data" && m.ate ? ` · até ${m.ate.split("-").reverse().slice(0, 2).join("/")}` : ""}${m.para === "grupo" ? " · equipe" : ""}`;
+    grupos.push({ prazo: `v2:${m.id}` as never, titulo, feito, alvo: m.qtd, projecao: Math.round(feito / decorrido), itens: [{ rotulo: m.onde, feito, alvo: m.qtd }] });
+  }
 
   await ensureMetaTable();
   const metas = await prisma.meta.findMany({ where: { userId: meId, tipo: "preenchimento", baseId: { not: null } }, select: { baseId: true, estado: true } });
