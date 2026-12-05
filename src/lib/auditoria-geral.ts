@@ -20,6 +20,7 @@ export type AcaoAuditoria =
   | "usuario.v2_ligada" | "usuario.v2_desligada" | "metas.areas"
   | "prazo.criado" | "prazo.concluido" | "prazo.reaberto" | "prazo.apagado"
   | "meta.criada" | "meta.editada" | "meta.apagada"
+  | "credito.caso"
   | "exportacao" | "importacao"
   | "exclusao.contato" | "exclusao.planilha" | "exclusao.orgao" | "exclusao.definitiva" | "restauracao"
   | "integracao.hubspot" | "integracao.aluno_a_bordo"
