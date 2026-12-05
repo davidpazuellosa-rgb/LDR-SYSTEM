@@ -85,6 +85,31 @@ export function dicaCelula(v: string): string {
   return m.length ? `Escrita suspeita: ${m.map((x) => ROTULO_MOTIVO[x]).join(", ")}` : "";
 }
 
+// Mesclas (as mesmas da V1, em headers.__merges__): só desenha quando as linhas e as colunas da
+// mescla estão juntas na ordem atual da tela (busca, página ou ordenação podem separá-las; aí
+// cada célula aparece sozinha, sem perder nada).
+export type Mescla = { anchorId: string; anchorKey: string; rowIds: string[]; colKeys: string[] };
+export function desenharMesclas(mesclas: Mescla[], ids: string[], cols: string[]) {
+  const posL = new Map(ids.map((id, i) => [id, i])), posC = new Map(cols.map((k, i) => [k, i]));
+  const ancora = new Map<string, { rs: number; cs: number }>();
+  const coberta = new Map<string, string>(); // "r:c" coberta → "r:c" da âncora
+  for (const m of mesclas) {
+    const rs = m.rowIds.map((id) => posL.get(id)), cs = m.colKeys.map((k) => posC.get(k));
+    if (rs.some((x) => x === undefined) || cs.some((x) => x === undefined)) continue;
+    const r = (rs as number[]).sort((a, b) => a - b), c = (cs as number[]).sort((a, b) => a - b);
+    if (r[r.length - 1] - r[0] !== r.length - 1 || c[c.length - 1] - c[0] !== c.length - 1) continue;
+    if (r.length * c.length < 2) continue;
+    const chave = `${r[0]}:${c[0]}`;
+    if (coberta.has(chave) || ancora.has(chave)) continue;
+    ancora.set(chave, { rs: r.length, cs: c.length });
+    for (const rr of r) for (const cc of c) if (rr !== r[0] || cc !== c[0]) coberta.set(`${rr}:${cc}`, chave);
+  }
+  return { ancora, coberta };
+}
+export function mesclaDe(mesclas: Mescla[], id: string, key: string): Mescla | undefined {
+  return mesclas.find((m) => m.rowIds.includes(id) && m.colKeys.includes(key));
+}
+
 // Texto colado (do Excel/Sheets: linhas por \n, colunas por \t) → matriz.
 export function lerColagem(txt: string): string[][] {
   const linhas = txt.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");

@@ -13,7 +13,7 @@ import { garantirLinhasIniciais } from "@/lib/linhas-iniciais";
 import { CONTACT_FIELD_KEYS } from "@/lib/contact-fields";
 import PlanilhaV2 from "@/components/v2/PlanilhaV2";
 import NotasLinha from "@/components/v2/NotasLinha";
-import type { CellFmt } from "@/components/v2/planilha";
+import type { CellFmt, Mescla } from "@/components/v2/planilha";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +74,7 @@ export default async function PlanilhaV2Pagina({ params, searchParams }: { param
         validar={validacaoAtiva(headers)}
         ordenadoPor={parseSortBy(headers)}
         salvoEm={salvoEm?.toISOString() ?? null}
+        mesclas={(Array.isArray(headers.__merges__) ? headers.__merges__ : []) as Mescla[]}
         pode={{ admin: isAdmin(papel), importar: can(papel, "data.import"), exportar: can(papel, "data.export"), excluir: can(papel, "contacts.delete") }}
       />
       <NotasLinha meId={me.id} semBotao />

@@ -37,3 +37,13 @@ test("planilha: cor da célula, colagem e telefone", () => {
   assert.equal(formatoTelefone("+55 74 3611-2233"), "(74) 3611-2233");
   assert.equal(formatoTelefone("123"), null);
 });
+
+test("planilha: mesclas só desenham quando juntas na ordem da tela", async () => {
+  const { desenharMesclas } = await import("../src/components/v2/planilha");
+  const m = [{ anchorId: "a", anchorKey: "x", rowIds: ["a", "b"], colKeys: ["x", "y"] }];
+  const d = desenharMesclas(m, ["a", "b", "c"], ["x", "y", "z"]);
+  assert.deepEqual(d.ancora.get("0:0"), { rs: 2, cs: 2 });
+  assert.deepEqual([...d.coberta.keys()].sort(), ["0:1", "1:0", "1:1"]);
+  assert.equal(desenharMesclas(m, ["a", "c", "b"], ["x", "y"]).ancora.size, 0); // separadas pela ordem
+  assert.equal(desenharMesclas(m, ["a"], ["x", "y"]).ancora.size, 0); // uma linha fora da página
+});

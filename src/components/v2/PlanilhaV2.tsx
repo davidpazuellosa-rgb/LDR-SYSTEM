@@ -18,7 +18,7 @@ import { estadoDaCelula, ufSiglaEstrita } from "@/lib/uf";
 import { PREFIXO_PAGINA, PAGINA_COL } from "@/lib/base-abas";
 import { ehColunaValidacao, contarValidacao } from "@/lib/validacao";
 import { CORES_LISTA, corDaOpcao } from "@/lib/coluna-lista";
-import { paginaDe, paginasDoRodape, filtrar, linhaVazia, classeCelula, dicaCelula, lerColagem, formatoTelefone, temTraco, temGrafia, SEM_UF, type Linha, type Valores, type CellFmt, type Escrita } from "@/components/v2/planilha";
+import { paginaDe, paginasDoRodape, filtrar, linhaVazia, classeCelula, dicaCelula, lerColagem, formatoTelefone, temTraco, temGrafia, desenharMesclas, mesclaDe, SEM_UF, type Linha, type Valores, type CellFmt, type Escrita, type Mescla } from "@/components/v2/planilha";
 
 type Pode = { admin: boolean; importar: boolean; exportar: boolean; excluir: boolean };
 type Props = {
@@ -26,7 +26,7 @@ type Props = {
   linhasIniciais: Linha[]; customIniciais: Valores; formatosIniciais: Record<string, Record<string, CellFmt>>;
   colunas: CustomCol[]; rotulos: Record<string, string>; ordem: string[]; ocultas: string[];
   abas: string[]; paginas: string[]; validar: boolean; ordenadoPor: { key: string; dir: "asc" | "desc" } | null;
-  salvoEm: string | null; pode: Pode;
+  salvoEm: string | null; pode: Pode; mesclas: Mescla[];
 };
 type Mud = { id: string; key: string; de: string; para: string };
 type Acao = { tipo: "cel"; itens: Mud[] } | { tipo: "fmt"; id: string; de: Record<string, CellFmt>; para: Record<string, CellFmt> };
@@ -94,6 +94,7 @@ export default function PlanilhaV2(p: Props) {
   const [paginas, setPaginas] = useState(p.paginas);
   const [validar, setValidar] = useState(p.validar);
   const [ord, setOrd] = useState(p.ordenadoPor);
+  const [mesclas, setMesclas] = useState<Mescla[]>(p.mesclas);
 
   const [pagina, setPagina] = useState("");
   const [q, setQ] = useState("");
@@ -108,6 +109,8 @@ export default function PlanilhaV2(p: Props) {
 
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [cur, setCur] = useState<{ r: number; c: number } | null>(null);
+  const [ext, setExt] = useState<{ r: number; c: number } | null>(null); // outra ponta da seleção (Shift ou arrastar)
+  const arrastando = useRef(false);
   const [edit, setEdit] = useState<{ valor: string } | null>(null);
   // Referência imediata do texto em edição: quem digita rápido manda teclas antes de o campo aparecer.
   const editRef = useRef<{ valor: string } | null>(null);
@@ -171,6 +174,7 @@ export default function PlanilhaV2(p: Props) {
   }, []);
   const aoLayoutRemoto = useCallback((x: LayoutPayload) => {
     if (x.hidden) setOcultas(new Set(x.hidden));
+    if (x.merges) setMesclas(x.merges as Mescla[]);
     if (x.order) setOrdemCols(x.order);
     if (x.customCols) setColunas(x.customCols);
     if (x.headerLabels) setRotulos(x.headerLabels);
@@ -320,12 +324,48 @@ export default function PlanilhaV2(p: Props) {
     ro.observe(g);
     return () => ro.disconnect();
   }, []);
-  const ini = Math.max(0, Math.floor(topo / alturaLinha) - 15);
-  const fim = Math.min(vis.length, ini + Math.ceil(altura / alturaLinha) + 30);
+  // Mescla que cruza a coluna Contato (entre UF e o resto) não dá para desenhar: fica sem mescla.
+  const desenho = useMemo(() => desenharMesclas(mesclas.filter((m) => !(m.colKeys.some((k) => k === "cidade" || k === "estado") && m.colKeys.some((k) => k !== "cidade" && k !== "estado"))), vis.map((l) => l.id), chavesGrade), [mesclas, vis, chavesGrade]);
+  let ini = Math.max(0, Math.floor(topo / alturaLinha) - 15);
+  let fim = Math.min(vis.length, ini + Math.ceil(altura / alturaLinha) + 30);
+  for (const [k, a] of desenho.ancora) { const r = +k.split(":")[0]; if (r < ini && r + a.rs > ini) ini = r; if (r < fim && r + a.rs > fim) fim = r + a.rs; }
+  const faixa = cur ? { r1: Math.min(cur.r, (ext ?? cur).r), r2: Math.max(cur.r, (ext ?? cur).r), c1: Math.min(cur.c, (ext ?? cur).c), c2: Math.max(cur.c, (ext ?? cur).c) } : null;
+  const naFaixa = (r: number, c: number) => !!faixa && r >= faixa.r1 && r <= faixa.r2 && c >= faixa.c1 && c <= faixa.c2;
+  const celulasDaFaixa = () => {
+    const out: { l: Linha; k: string }[] = [];
+    if (!faixa) return out;
+    for (let r = faixa.r1; r <= faixa.r2; r++) for (let c = faixa.c1; c <= faixa.c2; c++) if (vis[r] && chavesGrade[c]) out.push({ l: vis[r], k: chavesGrade[c] });
+    return out;
+  };
+  useEffect(() => { const solta = () => { arrastando.current = false; }; window.addEventListener("mouseup", solta); return () => window.removeEventListener("mouseup", solta); }, []);
+  const mesclaAtual = ativa && cur ? mesclaDe(mesclas, ativa.id, chavesGrade[cur.c]) : undefined;
 
-  function irPara(r: number, c: number) {
+  async function salvarMesclas(lista: Mescla[]) {
+    const antes = mesclas;
+    setMesclas(lista);
+    const r = await req(`/api/bases/${p.baseId}/merges`, "PUT", { merges: lista });
+    if (!r.ok) { setMesclas(antes); toast.error("Não foi possível salvar a mescla.", r.erro || ""); return; }
+    rt.broadcastLayout({ merges: lista });
+  }
+  function mesclar() {
+    if (!faixa || !ativa) { toast.success("Selecione duas ou mais células vizinhas.", "Arraste com o mouse ou use Shift + setas."); return; }
+    if (faixa.r1 === faixa.r2 && faixa.c1 === faixa.c2) {
+      if (mesclaAtual) { salvarMesclas(mesclas.filter((m) => m !== mesclaAtual)); toast.success("Células separadas."); }
+      else toast.success("Selecione duas ou mais células vizinhas.", "Arraste com o mouse ou use Shift + setas.");
+      return;
+    }
+    if (faixa.c1 <= 1 && faixa.c2 >= 2) { toast.error("Não dá para mesclar por cima da coluna Contato.", "Mescle Cidade e UF, ou as colunas à direita, separadamente."); return; }
+    const ids = vis.slice(faixa.r1, faixa.r2 + 1).map((l) => l.id), keys = chavesGrade.slice(faixa.c1, faixa.c2 + 1);
+    if (keys.some((k) => !NATIVAS.has(k))) { toast.error("Colunas personalizadas não mesclam.", "Só as colunas fixas da planilha podem ser mescladas."); return; }
+    const resto = mesclas.filter((m) => !(m.rowIds.some((id) => ids.includes(id)) && m.colKeys.some((k) => keys.includes(k))));
+    salvarMesclas([...resto, { anchorId: ids[0], anchorKey: keys[0], rowIds: ids, colKeys: keys }]);
+    setCur({ r: faixa.r1, c: faixa.c1 }); setExt(null);
+    toast.success("Células mescladas.", "Fica o texto da primeira célula. Clique em Mesclar de novo para separar.");
+  }
+
+  function irPara(r: number, c: number, estender = false) {
     const rr = Math.max(0, Math.min(vis.length - 1, r)), cc = Math.max(0, Math.min(chavesGrade.length - 1, c));
-    setCur({ r: rr, c: cc });
+    if (estender && cur) setExt({ r: rr, c: cc }); else { setCur({ r: rr, c: cc }); setExt(null); }
     const g = grade.current;
     if (g) {
       const y = rr * alturaLinha, cab = 36;
@@ -386,15 +426,21 @@ export default function PlanilhaV2(p: Props) {
     if (ctrl && (k.toLowerCase() === "y" || (k.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); refazerAcao(); return; }
     if (ctrl && k.toLowerCase() === "b") { e.preventDefault(); formatar({ b: !fmtAtual.b }); return; }
     if (ctrl && k.toLowerCase() === "i") { e.preventDefault(); formatar({ i: !fmtAtual.i }); return; }
-    if (ctrl && k.toLowerCase() === "c" && ativa && cur) { e.preventDefault(); navigator.clipboard?.writeText(val(ativa, chavesGrade[cur.c])).catch(() => {}); return; }
+    if (ctrl && k.toLowerCase() === "c" && faixa) {
+      e.preventDefault();
+      const txt = vis.slice(faixa.r1, faixa.r2 + 1).map((l) => chavesGrade.slice(faixa.c1, faixa.c2 + 1).map((kk) => val(l, kk)).join("\t")).join("\n");
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      return;
+    }
     if (!cur) { if (k.startsWith("Arrow") && vis.length) { e.preventDefault(); irPara(0, 0); } return; }
-    if (k === "ArrowDown") { e.preventDefault(); irPara(cur.r + 1, cur.c); }
-    else if (k === "ArrowUp") { e.preventDefault(); irPara(cur.r - 1, cur.c); }
-    else if (k === "ArrowRight" || (k === "Tab" && !e.shiftKey)) { e.preventDefault(); irPara(cur.r, cur.c + 1); }
-    else if (k === "ArrowLeft" || (k === "Tab" && e.shiftKey)) { e.preventDefault(); irPara(cur.r, cur.c - 1); }
+    const ponta = e.shiftKey && k.startsWith("Arrow") ? ext ?? cur : cur, est = e.shiftKey && k.startsWith("Arrow");
+    if (k === "ArrowDown") { e.preventDefault(); irPara(ponta.r + 1, ponta.c, est); }
+    else if (k === "ArrowUp") { e.preventDefault(); irPara(ponta.r - 1, ponta.c, est); }
+    else if (k === "ArrowRight" || (k === "Tab" && !e.shiftKey)) { e.preventDefault(); irPara(ponta.r, ponta.c + 1, est); }
+    else if (k === "ArrowLeft" || (k === "Tab" && e.shiftKey)) { e.preventDefault(); irPara(ponta.r, ponta.c - 1, est); }
     else if (k === "Enter" || k === "F2") { e.preventDefault(); comecar(); }
-    else if ((k === "Delete" || k === "Backspace") && ativa) { e.preventDefault(); gravar([{ id: ativa.id, key: chavesGrade[cur.c], valor: "" }]); }
-    else if (k === "Escape") { setCur(null); setMsg(null); }
+    else if (k === "Delete" || k === "Backspace") { e.preventDefault(); gravar(celulasDaFaixa().map(({ l, k: kk }) => ({ id: l.id, key: kk, valor: "" }))); }
+    else if (k === "Escape") { if (ext) setExt(null); else { setCur(null); setMsg(null); } }
     else if (k.length === 1 && !ctrl && !e.altKey && !colDe(chavesGrade[cur.c])?.tipo) { e.preventDefault(); comecar(k); }
     else if (k.toLowerCase() === "n" && !ctrl) proximaVazia();
   }
@@ -555,7 +601,7 @@ export default function PlanilhaV2(p: Props) {
           </>)}
         </div>
         <Sep />
-        <button type="button" className={tbCls()} onClick={() => toast.success("Selecione duas ou mais células vizinhas.", "Arraste com o mouse ou use Shift + setas.")} title="Mesclar células" aria-label="Mesclar células"><I n="merge" /></button>
+        <button type="button" className={tbCls(!!mesclaAtual)} onClick={mesclar} title={mesclaAtual ? "Separar células" : "Mesclar células"} aria-label={mesclaAtual ? "Separar células" : "Mesclar células"} aria-pressed={!!mesclaAtual}><I n="merge" /></button>
         <div className="relative inline-flex">
           <button type="button" className={tbCls()} aria-expanded={pop === "cols"} onClick={() => abrir("cols")} title="Colunas ocultas" aria-label="Colunas ocultas"><I n="eyeoff" />{ocultas.size > 0 && <span>{ocultas.size}</span>}</button>
           {popW("cols", <>
@@ -624,11 +670,11 @@ export default function PlanilhaV2(p: Props) {
       {/* grade */}
       <div ref={grade} tabIndex={0} onKeyDown={teclas} onPaste={colar} onScroll={(e) => setTopo(e.currentTarget.scrollTop)} aria-label="Planilha"
         className="min-h-[200px] flex-1 overflow-auto rounded-[12px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-pri-suave)]">
-        <table className="v2-grade min-w-[980px] border-separate border-spacing-0" style={{ fontSize: `${fonte.toFixed(2)}px` }}>
+        <table className="v2-grade min-w-[980px] select-none border-separate border-spacing-0" style={{ fontSize: `${fonte.toFixed(2)}px` }}>
           <thead>
             <tr>
-              <th className="w-9 !text-center"><input type="checkbox" aria-label="Selecionar todas" checked={todasMarcadas} onChange={() => setSel(todasMarcadas ? new Set() : new Set(vis.map((l) => l.id)))} /></th>
-              {([["cidade", rotulos.cidade || "Cidade"], ["estado", "UF"]] as const).map(([k, t]) => <Cab key={k} rotulo={t} seta={seta(k)} onOrdenar={() => ordenar(k)} />)}
+              <th className="fx fx0 !text-center"><input type="checkbox" aria-label="Selecionar todas" checked={todasMarcadas} onChange={() => setSel(todasMarcadas ? new Set() : new Set(vis.map((l) => l.id)))} /></th>
+              {([["cidade", rotulos.cidade || "Cidade"], ["estado", "UF"]] as const).map(([k, t]) => <Cab key={k} rotulo={t} seta={seta(k)} onOrdenar={() => ordenar(k)} classe={k === "cidade" ? "fx fx1" : "fx fx2"} />)}
               <th>Contato</th>
               {visiveis.map((c) => <Cab key={c.key} rotulo={c.label} seta={seta(c.key)} onOrdenar={() => ordenar(c.key)} />)}
               <th className="w-11 !p-1 !text-center">{p.pode.admin && <button type="button" onClick={() => setModal("coluna")} title="Adicionar coluna personalizada" aria-label="Adicionar coluna" className="grid h-6 w-6 place-items-center rounded-[5px] text-[var(--v2-fraco)] hover:bg-[var(--v2-linha)] hover:text-[var(--v2-tinta)]"><I n="plus" t={14} /></button>}</th>
@@ -641,8 +687,8 @@ export default function PlanilhaV2(p: Props) {
               const tel = String(l.telefonePrefeitura || "").replace(/\D/g, ""), zap = String(l.whatsapp || "").replace(/\D/g, "");
               return (
                 <tr key={l.id} className={ok ? "ok" : "todo"} style={{ height: alturaLinha }}>
-                  <td className="ck"><input type="checkbox" checked={sel.has(l.id)} aria-label={`Selecionar ${l.cidade || "linha"}`} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} /></td>
-                  {chavesGrade.slice(0, 2).map((k, c) => celula(l, k, r, c, k === "cidade" ? "nm city c" : "nm c !font-medium !text-[var(--v2-mudo)]"))}
+                  <td className="ck fx fx0"><input type="checkbox" checked={sel.has(l.id)} aria-label={`Selecionar ${l.cidade || "linha"}`} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} /></td>
+                  {chavesGrade.slice(0, 2).map((k, c) => celula(l, k, r, c, k === "cidade" ? "nm city c fx fx1" : "nm c fx fx2 !font-medium !text-[var(--v2-mudo)]"))}
                   <td className="ac">
                     <a className={ibs} href={tel ? `tel:${tel}` : undefined} aria-disabled={!tel} title={tel ? "Ligar" : "Sem telefone"} aria-label="Ligar"><I n="phone" t={15} /></a>
                     <a className={ibs} href={zap ? `https://wa.me/55${zap.replace(/^55/, "")}` : undefined} target="_blank" rel="noreferrer" aria-disabled={!zap} title={zap ? "WhatsApp" : "Sem WhatsApp"} aria-label="WhatsApp"><I n="chat" t={15} /></a>
@@ -711,13 +757,23 @@ export default function PlanilhaV2(p: Props) {
   );
 
   function celula(l: Linha, k: string, r: number, c: number, base: string) {
+    if (desenho.coberta.has(`${r}:${c}`)) return null;
+    const span = desenho.ancora.get(`${r}:${c}`);
     const v = val(l, k), f = fmt[l.id]?.[k] || {}, ehCur = cur?.r === r && cur?.c === c, col = colDe(k);
     const cls = exib.cores ? classeCelula(v, exigidasSet.has(k) && !vazia(l), escrita === "grafia") : "";
     const estilo: React.CSSProperties = { fontWeight: f.b ? 700 : undefined, fontStyle: f.i ? "italic" : undefined, textDecoration: f.s ? "line-through" : undefined, color: f.color || (k === "telefonePrefeitura" && l.status === "telefone_incorreto" ? "var(--v2-ambar)" : undefined), background: f.bg, textAlign: f.align };
     const cor = col?.tipo === "lista" && v ? corDaOpcao(col.opcoes, v) : null;
     return (
-      <td key={k} data-rc={`${r}:${c}`} className={`${base} ${cls} ${ehCur ? "sel" : ""} ${sel.has(l.id) ? "marc" : ""}`} style={estilo} title={dicaCelula(v) || undefined}
-        onMouseDown={() => { if (!ehCur) { if (editRef.current) terminar(true); setCur({ r, c }); } }} onDoubleClick={() => comecar()}>
+      <td key={k} data-rc={`${r}:${c}`} className={`${base} ${cls} ${ehCur ? "sel" : ""} ${sel.has(l.id) || (naFaixa(r, c) && !!ext) ? "marc" : ""} ${span ? "mescla" : ""}`} style={estilo} title={dicaCelula(v) || undefined}
+        rowSpan={span?.rs} colSpan={span?.cs}
+        onMouseDown={(e) => {
+          if (e.shiftKey && cur) { e.preventDefault(); setExt({ r, c }); return; }
+          arrastando.current = true;
+          if (!ehCur) { if (editRef.current) terminar(true); setCur({ r, c }); }
+          setExt(null);
+        }}
+        onMouseEnter={() => { if (arrastando.current && cur && !editRef.current && (cur.r !== r || cur.c !== c)) setExt({ r, c }); }}
+        onDoubleClick={() => comecar()}>
         {ehCur && edit ? (
           col?.tipo === "lista" ? (
             <select autoFocus value={edit.valor} onChange={(e) => mudarEdit({ valor: e.target.value })} onBlur={() => terminar(true)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); terminar(true, "baixo"); } if (e.key === "Escape") terminar(false); }}
@@ -743,9 +799,9 @@ export default function PlanilhaV2(p: Props) {
 
 const ibs = "relative inline-grid h-[26px] w-[26px] place-items-center rounded-[7px] border border-transparent align-middle text-[var(--v2-mudo)] hover:border-[var(--v2-linha)] hover:bg-[var(--v2-sup2)] hover:text-[var(--v2-tinta)] aria-disabled:pointer-events-none aria-disabled:opacity-35";
 
-function Cab({ rotulo, seta, onOrdenar }: { rotulo: string; seta: string; onOrdenar: () => void }) {
+function Cab({ rotulo, seta, onOrdenar, classe }: { rotulo: string; seta: string; onOrdenar: () => void; classe?: string }) {
   return (
-    <th>
+    <th className={classe}>
       <div className="flex items-center justify-between gap-1.5">
         <span className="truncate">{rotulo}</span>
         <button type="button" onClick={onOrdenar} title={`Classificar ${seta === "up" ? "Z→A" : "A→Z"}`} aria-label={`Classificar ${rotulo}`} className={`grid place-items-center rounded-[5px] p-[3px] hover:bg-[var(--v2-linha)] hover:text-[var(--v2-tinta)] ${seta === "sort" ? "text-[var(--v2-fraco)]" : "bg-[var(--v2-linha)] text-[var(--v2-tinta)]"}`}><I n={seta} t={13} /></button>

@@ -161,6 +161,14 @@ body {
 .v2-grade tr.ok td.city::before, .v2-grade tr.todo td.city::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; background: var(--v2-linha); }
 .v2-grade tr.ok td.city::before { background: var(--v2-verde); }
 .v2-grade tr:hover td { background-color: color-mix(in srgb, var(--v2-hover) 55%, transparent); }
+/* Seleção, Cidade e UF fixas ao rolar para o lado. */
+.v2-grade td.fx, .v2-grade th.fx { position: sticky; z-index: 1; background-color: var(--v2-sup); }
+.v2-grade th.fx { z-index: 4; background-color: var(--v2-sup2); }
+.v2-grade tr:hover td.fx { background-color: var(--v2-hover); }
+.v2-grade td.fx0, .v2-grade th.fx0 { left: 0; width: 36px; min-width: 36px; max-width: 36px; }
+.v2-grade td.fx1, .v2-grade th.fx1 { left: 36px; width: 180px; min-width: 180px; max-width: 180px; }
+.v2-grade td.fx2, .v2-grade th.fx2 { left: 216px; width: 84px; min-width: 84px; max-width: 84px; box-shadow: 4px 0 6px -4px rgba(13, 33, 73, .16); }
+.v2-grade td.mescla { white-space: normal; }
 /* Densidade da V2 (Aparência): espaço vertical das linhas de listas e tabelas. */
 /* Só nas tabelas e listas da própria V2 (a planilha tem a densidade dela). */
 .v2-dens-compacta .v2-tabela tbody td, .v2-dens-compacta .v2-lista > li { padding-top: 5px; padding-bottom: 5px; }
