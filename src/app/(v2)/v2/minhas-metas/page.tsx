@@ -23,7 +23,7 @@ export default async function MinhasMetasPagina() {
                 <div className="my-2.5"><Barra pct={g.alvo ? (g.feito / g.alvo) * 100 : 0} verde={bateu} /></div>
                 {g.itens.length > 1 && (
                   <ul className="mt-2 grid gap-1 text-[12.5px] text-[var(--v2-mudo)]">
-                    {g.itens.map((i) => <li key={i.rotulo} className="flex justify-between gap-3"><span className="truncate">{i.rotulo}</span><span className="tabular-nums">{nf(i.feito)}/{nf(i.alvo)}</span></li>)}
+                    {g.itens.map((i, n) => <li key={`${i.rotulo}-${n}`} className="flex justify-between gap-3"><span className="truncate">{i.rotulo}</span><span className="tabular-nums">{nf(i.feito)}/{nf(i.alvo)}</span></li>)}
                   </ul>
                 )}
                 <Rodape>{bateu ? "Meta batida" : `Projeção no ritmo atual: ${nf(g.projecao)} · ${nf(Math.max(0, g.alvo - g.feito))} para bater`}</Rodape>
@@ -34,7 +34,7 @@ export default async function MinhasMetasPagina() {
       )}
       <Painel titulo="Seu território">
         {territorio.length === 0 ? <p className="text-[var(--v2-fraco)]">Nenhuma planilha atribuída a você nas metas.</p> : (
-          <div className="flex flex-wrap gap-2">{territorio.map((t) => <Selo key={t.rotulo} cor="b">{t.rotulo} · {nf(t.cidades)} {t.cidades === 1 ? "cidade" : "cidades"}</Selo>)}</div>
+          <div className="flex flex-wrap gap-2">{territorio.map((t, n) => <Selo key={`${t.rotulo}-${n}`} cor="b">{t.rotulo} · {nf(t.cidades)} {t.cidades === 1 ? "cidade" : "cidades"}</Selo>)}</div>
         )}
         <Rodape>Definido pelo administrador nas metas.{refeitasHoje > 0 ? ` Refeitas hoje: ${refeitasHoje} (crédito de volta, sem somar na meta).` : ""}</Rodape>
       </Painel>

@@ -34,7 +34,7 @@ function Grafico({ v, eq, meta, de }: { v: number[]; eq: number[]; meta: number;
         {[0, 0.5, 1].map((f) => { const val = Math.round(mx * f); return <g key={f}><line x1={L} x2={W - 6} y1={y(val)} y2={y(val)} stroke="var(--v2-linha)" /><text x={L - 6} y={y(val) + 4} textAnchor="end" fontSize="10" fill="var(--v2-fraco)">{val}</text></g>; })}
         {v.map((x, i) => {
           const d = new Date(de.getTime() + i * DIA), hoje = i === v.length - 1 && chaveDia(d) === chaveDia(new Date());
-          return <rect key={i} x={L + i * bw + bw * 0.18} y={y(x)} width={bw * 0.64} height={B - y(x)} rx={Math.min(5, bw * 0.2)} fill={meta > 0 && x >= meta ? "var(--v2-verde)" : "var(--v2-pri)"} opacity={hoje ? 0.45 : 1}><title>{hoje ? "Hoje (parcial)" : d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })}: {x} linhas</title></rect>;
+          return <rect key={i} x={L + i * bw + bw * 0.18} y={y(x)} width={bw * 0.64} height={B - y(x)} rx={Math.min(5, bw * 0.2)} fill={meta > 0 && x >= meta ? "var(--v2-verde)" : "var(--v2-pri)"} opacity={hoje ? 0.45 : 1}><title>{`${hoje ? "Hoje (parcial)" : d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })}: ${x} linhas`}</title></rect>;
         })}
         {meta > 0 && <><line x1={L} x2={W - 6} y1={y(meta)} y2={y(meta)} stroke="var(--v2-ambar)" strokeDasharray="5 4" strokeWidth="1.5" /><text x={W - 8} y={y(meta) - 5} textAnchor="end" fontSize="10.5" fill="var(--v2-ambar)" fontWeight="600">meta {meta}</text></>}
         <polyline points={eq.map((x, i) => `${(L + i * bw + bw / 2).toFixed(1)},${y(x).toFixed(1)}`).join(" ")} fill="none" stroke="var(--v2-fraco)" strokeWidth="1.5" strokeDasharray="2 3" />
