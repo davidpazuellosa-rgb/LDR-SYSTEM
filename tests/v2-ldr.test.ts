@@ -26,3 +26,14 @@ test("ldr: melhor faixa, dias fortes, tempo por linha e fatia", () => {
   assert.equal(minSeg(6.5), "6 min 30");
   assert.equal(fatiaDoTopo(30, [50, 40, 30, 20, 10]), 60);
 });
+
+test("ldr: fração do dia e ritmo", async () => {
+  const { fracaoDoDia, ritmo, corPct } = await import("../src/lib/v2-ldr-calc");
+  assert.equal(fracaoDoDia(new Date("2026-12-04T13:00")), 0.5);
+  assert.equal(fracaoDoDia(new Date("2026-12-04T06:00")), 0.05);
+  assert.equal(ritmo(15, 30, 0.5), "ok");
+  assert.equal(ritmo(10, 30, 0.5), "atencao");
+  assert.equal(ritmo(2, 30, 0.5), "atrasada");
+  assert.equal(ritmo(2, 0, 0.5), "semmeta");
+  assert.equal(corPct(85), "#00a651");
+});

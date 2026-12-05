@@ -83,3 +83,19 @@ export function fatiaDoTopo(meu: number, todos: number[]): number {
   const acima = todos.filter((x) => x > meu).length;
   return Math.max(10, Math.min(100, Math.ceil(((acima + 1) / todos.length) * 10) * 10));
 }
+
+// Quanto do dia de trabalho (8h às 18h) já passou: base da projeção do dia.
+export function fracaoDoDia(agora: Date): number {
+  const h = agora.getHours() + agora.getMinutes() / 60;
+  return Math.max(0.05, Math.min(1, (h - 8) / 10));
+}
+// Ritmo de hoje contra a meta diária, levando em conta a hora.
+export function ritmo(hoje: number, meta: number, fracao: number): "ok" | "atencao" | "atrasada" | "semmeta" {
+  if (meta <= 0) return "semmeta";
+  const esperado = meta * fracao;
+  return hoje >= esperado ? "ok" : hoje >= esperado * 0.6 ? "atencao" : "atrasada";
+}
+// Cor do mapa do progresso (% de linhas completas no estado), como na maquete.
+export const corPct = (p: number) => (p >= 80 ? "#00a651" : p >= 55 ? "#7bc96f" : p >= 30 ? "#f2c14e" : p >= 10 ? "#f08a4b" : "#d6dbe4");
+// Posição de cada UF no mapa em blocos (coluna, linha).
+export const UF_GRADE: Record<string, [number, number]> = { RR: [3, 0], AP: [5, 0], AM: [2, 1], PA: [4, 1], MA: [5, 1], CE: [6, 1], RN: [7, 1], AC: [1, 2], RO: [2, 2], MT: [3, 2], TO: [4, 2], PI: [5, 2], PE: [6, 2], PB: [7, 2], DF: [3, 3], GO: [4, 3], BA: [5, 3], AL: [6, 3], SE: [7, 3], MS: [3, 4], MG: [4, 4], ES: [5, 4], SP: [4, 5], RJ: [5, 5], PR: [4, 6], SC: [4, 7], RS: [4, 8] };
