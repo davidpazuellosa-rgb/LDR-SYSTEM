@@ -50,7 +50,16 @@ function LoginForm() {
         return;
       }
 
-      window.location.href = result?.url || `${appBasePath()}/`;
+      // Volta para a autorização da IA (MCP) quando veio de lá; qualquer outro destino vai para a raiz.
+      const volta = (() => {
+        try {
+          const c = new URLSearchParams(window.location.search).get("callbackUrl");
+          if (!c) return null;
+          const u = new URL(c, window.location.origin);
+          return u.origin === window.location.origin && u.pathname === `${appBasePath()}/oauth/autorizar` ? u.pathname + u.search : null;
+        } catch { return null; }
+      })();
+      window.location.href = volta || result?.url || `${appBasePath()}/`;
     } catch {
       setError("Não foi possível entrar agora. Atualize a página e tente novamente.");
     } finally {

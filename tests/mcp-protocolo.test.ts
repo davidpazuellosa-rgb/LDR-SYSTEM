@@ -25,3 +25,13 @@ test("mcp: ferramenta não liberada e método desconhecido dão erro", async () 
   const inv = await responder({ id: 6, method: "ping" } as never, f) as { error: { code: number } };
   assert.equal(inv.error.code, -32600);
 });
+
+test("oauth: desafio PKCE S256 e endereço de retorno só https (ou localhost)", async () => {
+  const { desafioDe, redirectValido } = await import("../src/lib/mcp-oauth");
+  // exemplo do RFC 7636 (apêndice B)
+  assert.equal(desafioDe("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+  assert.equal(redirectValido("https://claude.ai/api/mcp/auth_callback"), true);
+  assert.equal(redirectValido("http://localhost:6274/cb"), true);
+  assert.equal(redirectValido("http://evil.example/cb"), false);
+  assert.equal(redirectValido("javascript:alert(1)"), false);
+});

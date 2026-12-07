@@ -11,6 +11,6 @@ export const config = {
     // estáticos do Next e arquivos do /public (imagens). Excluir "definir-senha" garante
     // que o link do convite NUNCA seja redirecionado pro login (a própria página valida
     // o token) — mesmo que a checagem de auth mude no futuro.
-    "/((?!api|definir-senha|recuperar-senha|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|gif|webp|ico)).*)",
+    "/((?!api|\\.well-known|definir-senha|recuperar-senha|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|gif|webp|ico)).*)",
   ],
 };

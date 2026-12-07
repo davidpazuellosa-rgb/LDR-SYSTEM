@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { registrarAuditoria } from "@/lib/auditoria-geral";
 import { autenticar, marcarUso, ferramentasDo } from "@/lib/mcp";
 import { responder, type Rpc } from "@/lib/mcp-protocolo";
+import { origemPublica } from "@/lib/mcp-oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,12 +14,12 @@ function dentroDoLimite(id: string) {
   if (!j || agora - j.ini > 60000) { janela.set(id, { ini: agora, n: 1 }); return true; }
   return ++j.n <= 60;
 }
-const semChave = () => NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Chave inválida, vencida ou revogada. Gere outra em Configurações › Integrações no LDR Hub." } }, { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="LDR Hub"' } });
+const semChave = (req: Request) => NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Chave inválida, vencida ou revogada. Conecte de novo ou gere outra em Configurações › Integrações no LDR Hub." } }, { status: 401, headers: { "WWW-Authenticate": `Bearer realm="LDR Hub", resource_metadata="${origemPublica(req)}${process.env.NEXT_PUBLIC_BASE_PATH || ""}/.well-known/oauth-protected-resource/api/mcp"` } });
 
 export async function POST(req: Request) {
   const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || null;
   const acesso = await autenticar(bearer);
-  if (!acesso) return semChave();
+  if (!acesso) return semChave(req);
   if (!dentroDoLimite(acesso.chave.id)) return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32002, message: "Muitas chamadas seguidas. Espere um minuto." } }, { status: 429 });
   const corpo = await req.json().catch(() => null);
   if (!corpo) return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }, { status: 400 });
