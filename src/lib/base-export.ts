@@ -30,13 +30,20 @@ export function buildBaseCsv({
   customValues?: Record<string, Record<string, string>>;
   comSituacao?: boolean;
 }): string {
-  const linhas = [[...cols.map((c) => c.label), ...(comSituacao ? [SITUACAO_LABEL] : [])].map(csvCell).join(";")];
+  const linhas = tabelaDaBase({ cols, rows, customValues, comSituacao }).map((l) => l.map(csvCell).join(";"));
+  // BOM para os acentos abrirem certo no Excel.
+  return "\ufeff" + linhas.join("\r\n");
+}
+
+// A planilha como tabela (cabeçalho + linhas), na ordem e com os rótulos da tela. Usada pelo
+// CSV e pelo backup no Drive, para os dois saírem iguais.
+export function tabelaDaBase({ cols, rows, customValues = {}, comSituacao = true }: { cols: ResolvedCol[]; rows: ExportRow[]; customValues?: Record<string, Record<string, string>>; comSituacao?: boolean }): string[][] {
+  const out = [[...cols.map((c) => c.label), ...(comSituacao ? [SITUACAO_LABEL] : [])]];
   for (const row of rows) {
     const custom = customValues[row.id] || {};
-    const linha = cols.map((col) => csvCell(col.kind === "custom" ? custom[col.key] : row[col.key]));
-    if (comSituacao) linha.push(csvCell(STATUS_META[row.status]?.label || row.status));
-    linhas.push(linha.join(";"));
+    const linha = cols.map((col) => { const v = col.kind === "custom" ? custom[col.key] : row[col.key]; return v == null ? "" : String(v); });
+    if (comSituacao) linha.push(STATUS_META[row.status]?.label || row.status);
+    out.push(linha);
   }
-  // BOM para os acentos abrirem certo no Excel.
-  return "﻿" + linhas.join("\r\n");
+  return out;
 }

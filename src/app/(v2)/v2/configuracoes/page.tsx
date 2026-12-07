@@ -11,6 +11,7 @@ import AparenciaV2 from "@/components/v2/AparenciaV2";
 import UsuariosV2 from "@/components/v2/UsuariosV2";
 import LixeiraV2, { type ItemLx } from "@/components/v2/LixeiraV2";
 import VerificarAuditoria from "@/components/v2/VerificarAuditoria";
+import BackupDriveV2 from "@/components/v2/BackupDriveV2";
 import { Painel } from "@/components/v2/painel";
 
 export const dynamic = "force-dynamic";
@@ -60,15 +61,18 @@ export default async function ConfiguracoesPagina({ searchParams }: { searchPara
     </Painel>
   );
   else if (aba === "integra" || aba === "modelos") corpo = (
+    <div className="grid gap-4">
+    {admin && aba === "integra" && <BackupDriveV2 />}
     <Painel titulo={aba === "modelos" ? "Modelos de planilha" : admin ? "Integrações" : "Minhas conexões"}>
-      <p className="mb-3 text-[13.5px] text-[var(--v2-texto)]">Esta parte chega na Fase 3 do plano da V2. Ela traz:</p>
+      <p className="mb-3 text-[13.5px] text-[var(--v2-texto)]">{admin && aba === "integra" ? "O resto das integrações chega na Fase 3 do plano da V2:" : "Esta parte chega na Fase 3 do plano da V2. Ela traz:"}</p>
       <ul className="grid gap-1.5 text-[13px] text-[var(--v2-mudo)]">
         {(aba === "modelos" ? ["Modelos com colunas, validações e regras para reaproveitar", "Modelos que já vêm com linhas (Estadual, Municipal por região ou Brasil)", "Usar um modelo ao criar uma planilha nova"]
-          : admin ? ["Integrações da empresa: HubSpot, Aluno a Bordo e e-mail de convites, com situação e última execução", "Backup diário das planilhas no Drive compartilhado (Comercial › LDR)", "Minha IA (MCP): cada pessoa conecta a própria IA com chave, permissões e validade", "Conexões da equipe: ver e revogar as chaves de cada pessoa, tudo na auditoria"]
+          : admin ? ["Integrações da empresa: HubSpot, Aluno a Bordo e e-mail de convites, com situação e última execução", "Minha IA (MCP): cada pessoa conecta a própria IA com chave, permissões e validade", "Conexões da equipe: ver e revogar as chaves de cada pessoa, tudo na auditoria"]
           : ["Minha IA (MCP): conectar a IA que você usa para ver suas metas, prazos e linhas", "Você escolhe o que a IA pode fazer e por quanto tempo a chave vale", "Cada uso fica na auditoria"]).map((t) => <li key={t} className="flex gap-2"><span className="text-[var(--v2-fraco)]">•</span>{t}</li>)}
       </ul>
       {admin && aba === "integra" && <p className="mt-3 border-t border-[var(--v2-linha)] pt-2.5 text-xs text-[var(--v2-fraco)]">Enquanto isso, as integrações de hoje continuam na V1 (menu da sua conta › Abrir a V1).</p>}
     </Painel>
+    </div>
   );
   else if (aba === "lixeira") {
     const desde = new Date(Date.now() - DIAS_NA_LIXEIRA * 864e5);
