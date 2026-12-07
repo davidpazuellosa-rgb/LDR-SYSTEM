@@ -2,7 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { currentRole } from "@/lib/current-role";
-import { can, isAdmin } from "@/lib/permissions";
+import { isAdmin } from "@/lib/permissions";
+import { podePessoa } from "@/lib/permissoes-pessoa";
 import { tipoOrgao, regiaoDoNomeDaBase } from "@/lib/completude";
 import { ensureContactCustomTable, parseCustomCols } from "@/lib/custom-columns";
 import { validacaoAtiva } from "@/lib/validacao";
@@ -75,7 +76,7 @@ export default async function PlanilhaV2Pagina({ params, searchParams }: { param
         ordenadoPor={parseSortBy(headers)}
         salvoEm={salvoEm?.toISOString() ?? null}
         mesclas={(Array.isArray(headers.__merges__) ? headers.__merges__ : []) as Mescla[]}
-        pode={{ admin: isAdmin(papel), importar: can(papel, "data.import"), exportar: can(papel, "data.export"), excluir: can(papel, "contacts.delete") }}
+        pode={{ admin: isAdmin(papel), importar: await podePessoa(me.id, papel, "data.import"), exportar: await podePessoa(me.id, papel, "data.export"), excluir: await podePessoa(me.id, papel, "contacts.delete") }}
       />
       <NotasLinha meId={me.id} semBotao />
     </>

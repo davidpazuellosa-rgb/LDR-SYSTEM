@@ -1,8 +1,8 @@
+import { podePessoa } from "@/lib/permissoes-pessoa";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { currentRole } from "@/lib/current-role";
-import { can } from "@/lib/permissions";
 import { contarLixeira } from "@/lib/lixeira";
 import { prisma } from "@/lib/prisma";
 import PageHeader from "@/components/PageHeader";
@@ -75,7 +75,7 @@ export default async function BasesPage({
   const session = await auth();
   const papel = await currentRole(session);
   if (papel === "prevendedor") redirect("/dashboard");
-  const podeApagar = can(papel, "contacts.delete");
+  const podeApagar = await podePessoa((session?.user as { id?: string } | undefined)?.id, papel, "contacts.delete");
   const naLixeira = podeApagar ? await contarLixeira() : 0;
   const espera = tipo ? [] : await listarEspera();
 

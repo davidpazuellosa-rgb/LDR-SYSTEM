@@ -1,6 +1,7 @@
+import { podePessoa } from "@/lib/permissoes-pessoa";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { can, isAdmin, type Action } from "@/lib/permissions";
+import { isAdmin, type Action } from "@/lib/permissions";
 import { currentRole } from "@/lib/current-role";
 import { CARGO_DESATIVADO } from "@/lib/auditoria-geral";
 
@@ -42,7 +43,8 @@ export async function requireAdmin() {
 export async function requirePermission(action: Action) {
   const { session, deny } = await requireUser();
   if (deny) return { session: null, deny };
-  if (!can(roleOf(session), action)) {
+  const uid = (session?.user as { id?: string } | undefined)?.id;
+  if (!(await podePessoa(uid, roleOf(session), action))) {
     return { session: null, deny: NextResponse.json({ error: "Sem permissão" }, { status: 403 }) };
   }
   return { session, deny: null as null };

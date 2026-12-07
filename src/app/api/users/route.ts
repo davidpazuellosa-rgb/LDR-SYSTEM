@@ -1,3 +1,4 @@
+import { permissoesDe } from "@/lib/permissoes-pessoa";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/guard";
@@ -24,6 +25,7 @@ export async function GET() {
     fichasDeUsuarios(),
     usuariosNaV2(),
   ]);
+  const permissoes = new Map(await Promise.all(users.map(async (u) => [u.id, await permissoesDe(u.id, u.role === CARGO_DESATIVADO ? "desativado" : u.role)] as const)));
   return NextResponse.json(
     users.map((u) => {
       const f = fichas.get(u.id);
@@ -39,6 +41,7 @@ export async function GET() {
         ultimoAcesso: f?.ultimoAcesso ?? null,
         concedidoPor: f?.concedidoPorNome ?? null,
         v2: naV2.has(u.id),
+        permissoes: permissoes.get(u.id) ?? [],
       };
     })
   );

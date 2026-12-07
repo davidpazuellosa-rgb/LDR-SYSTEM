@@ -9,12 +9,9 @@ import { useToast } from "@/components/Toast";
 import TabelaPadrao, { type ColunaV2 } from "@/components/v2/TabelaPadrao";
 import Avatar from "@/components/v2/Avatar";
 
-type U = { id: string; name: string | null; email: string; role: string; pending: boolean; desativado: boolean; ultimoAcesso: string | null; motivo: string | null; v2: boolean };
+type Perm = { acao: string; rotulo: string; ligado: boolean; doCargo: boolean };
+type U = { id: string; name: string | null; email: string; role: string; pending: boolean; desativado: boolean; ultimoAcesso: string | null; motivo: string | null; v2: boolean; permissoes: Perm[] };
 const CARGO: Record<string, string> = { admin: "Administrador", ldr: "LDR", prevendedor: "Pré-vendedor" };
-const PODE: Record<string, string[]> = {
-  admin: ["Exportar dados", "Importar planilhas", "Excluir", "Corrigir telefones", "Ver HubSpot", "Gerenciar usuários"],
-  ldr: ["Corrigir telefones"], prevendedor: ["Corrigir telefones"],
-};
 const situacao = (u: U) => (u.desativado ? "desativado" : u.pending ? "convite" : "ativo");
 const SIT = { ativo: ["Ativo", "bg-[var(--v2-verde-suave)] text-[var(--v2-verde)]"], convite: ["Convite pendente", "bg-[var(--v2-ambar-suave)] text-[var(--v2-ambar)]"], desativado: ["Desativado", "bg-[var(--v2-hover)] text-[var(--v2-mudo)]"] } as const;
 const quando = (iso: string | null) => { if (!iso) return "nunca entrou"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); if (m < 2) return "agora"; if (m < 60) return `há ${m} min`; const h = Math.round(m / 60); if (h < 24) return `há ${h} h`; const d = Math.round(h / 24); return d === 1 ? "ontem" : d < 31 ? `há ${d} dias` : `há ${Math.round(d / 30)} ${Math.round(d / 30) === 1 ? "mês" : "meses"}`; };
@@ -50,14 +47,8 @@ export default function UsuariosV2({ meId }: { meId: string }) {
     { chave: "s", titulo: "Situação", celula: (u) => <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${SIT[situacao(u)][1]}`} title={u.motivo ? `Motivo: ${u.motivo}` : undefined}>{SIT[situacao(u)][0]}</span> },
     { chave: "u", titulo: "Último acesso", celula: (u) => <span className="whitespace-nowrap text-[var(--v2-mudo)]">{u.pending ? "convite enviado" : quando(u.ultimoAcesso)}</span> },
     { chave: "v2", titulo: "V2", celula: (u) => u.desativado ? <span className="text-[var(--v2-fraco)]">—</span> : <button type="button" role="switch" aria-checked={u.v2} aria-label={`V2 para ${u.name || u.email}`} onClick={() => patch(u, { action: "v2", ligado: !u.v2 }, u.v2 ? "V2 desligada para a pessoa." : "V2 liberada para a pessoa.")} className={`relative h-5 w-9 rounded-full transition ${u.v2 ? "bg-[var(--v2-pri)]" : "bg-[var(--v2-linha)]"}`}><i className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${u.v2 ? "left-[18px]" : "left-0.5"}`} /></button> },
-    { chave: "pm", titulo: "Permissões", celula: (u) => u.role === "admin" ? <span className="text-[var(--v2-fraco)]">Todas</span> : (
-      <span className="relative">
-        <button type="button" onClick={() => setAberto(aberto === u.id ? null : u.id)} aria-expanded={aberto === u.id} className={btnS}>{(PODE[u.role] || []).length} de 6 ▾</button>
-        {aberto === u.id && <div role="dialog" className="absolute left-0 top-10 z-40 w-64 rounded-[12px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-3 shadow-lg">
-          {PODE.admin.map((p) => <div key={p} className="flex items-center gap-2 py-1 text-[13px]"><span className={(PODE[u.role] || []).includes(p) ? "text-[var(--v2-verde)]" : "text-[var(--v2-fraco)]"}>{(PODE[u.role] || []).includes(p) ? "✓" : "–"}</span><span className={(PODE[u.role] || []).includes(p) ? "text-[var(--v2-texto)]" : "text-[var(--v2-fraco)]"}>{p}</span></div>)}
-          <small className="mt-1.5 block border-t border-[var(--v2-linha)] pt-1.5 text-[var(--v2-fraco)]">Vem do cargo. Para mudar, troque o cargo.</small>
-        </div>}
-      </span>
+    { chave: "pm", titulo: "Permissões", celula: (u) => u.role === "admin" ? <span className="text-[var(--v2-fraco)]">Todas</span> : u.desativado ? <span className="text-[var(--v2-fraco)]">—</span> : (
+      <button type="button" onClick={() => setAberto(u.id)} aria-haspopup="dialog" className={btnS}>{u.permissoes.filter((p) => p.ligado).length} de {u.permissoes.length} ▾</button>
     ) },
     { chave: "a", titulo: "", direita: true, celula: (u) => u.desativado ? <button type="button" className={btnS} onClick={() => patch(u, { action: "reativar" }, "Conta reativada.")}>Reativar</button>
       : u.pending ? <button type="button" className={btnS} onClick={() => patch(u, { action: "reinvite" }, "Convite reenviado.")}>Reenviar</button>
@@ -77,6 +68,19 @@ export default function UsuariosV2({ meId }: { meId: string }) {
         vazio="Ninguém encontrado."
       />
       <p className="mt-2.5 text-xs text-[var(--v2-fraco)]">Pessoa desativada não é apagada: a conta fica guardada com data, motivo e quem desativou.</p>
+      {(() => { const u = us.find((x) => x.id === aberto); return u && (
+        <Modal titulo={`Permissões de ${u.name || u.email}`} onFechar={() => setAberto(null)}>
+          <p className="mb-2 text-[13px] text-[var(--v2-mudo)]">O cargo ({CARGO[u.role] || u.role}) dá o ponto de partida; o que você mudar aqui vale só para esta pessoa e fica na auditoria.</p>
+          {u.permissoes.map((p) => (
+            <div key={p.acao} className="flex items-center gap-2.5 border-b border-[var(--v2-linha)] py-2 text-[13.5px] last:border-0">
+              <input id={`pm-${u.id}-${p.acao}`} type="checkbox" checked={p.ligado} onChange={(e) => patch(u, { action: "permissao", acao: p.acao, ligado: e.target.checked }, `${p.rotulo}: ${e.target.checked ? "ligado" : "desligado"}.`)} />
+              <label htmlFor={`pm-${u.id}-${p.acao}`} className="flex-1 cursor-pointer text-[var(--v2-texto)]">{p.rotulo}</label>
+              {p.doCargo ? <span className="text-[11px] text-[var(--v2-fraco)]">do cargo</span> : <button type="button" onClick={() => patch(u, { action: "permissao", acao: p.acao, ligado: null }, `${p.rotulo}: volta ao que o cargo dá.`)} className="text-[11px] text-[var(--v2-mudo)] underline hover:text-[var(--v2-tinta)]">voltar ao cargo</button>}
+            </div>
+          ))}
+          <div className="mt-4 flex justify-end"><button type="button" onClick={() => setAberto(null)} className="h-[38px] rounded-[10px] bg-[var(--v2-pri)] px-3.5 font-semibold text-[var(--v2-pri-txt)]">Pronto</button></div>
+        </Modal>
+      ); })()}
       {convite && <Convite onFechar={() => setConvite(false)} onFeito={(aviso) => { setConvite(false); toast.success("Convite enviado.", aviso); carregar(); }} />}
       {desat && (
         <Modal titulo={`Desativar ${desat.name || desat.email}?`} onFechar={() => setDesat(null)}>

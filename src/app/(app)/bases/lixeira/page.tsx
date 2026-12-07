@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { currentRole } from "@/lib/current-role";
-import { can } from "@/lib/permissions";
+import { podePessoa } from "@/lib/permissoes-pessoa";
 import { listarLixeira, DIAS_NA_LIXEIRA } from "@/lib/lixeira";
 import PageHeader from "@/components/PageHeader";
 import LixeiraItem from "@/components/LixeiraItem";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function LixeiraPage() {
   const session = await auth();
   const role = await currentRole(session);
-  if (!can(role, "contacts.delete")) redirect("/bases");
+  if (!(await podePessoa((session?.user as { id?: string } | undefined)?.id, role, "contacts.delete"))) redirect("/bases");
   const itens = await listarLixeira();
   const fmt = (d: Date) => new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 

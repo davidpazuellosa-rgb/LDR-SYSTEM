@@ -25,7 +25,7 @@ const CATS: [string, string, (a: string) => boolean][] = [
 ];
 const FRASE: Record<string, string> = {
   "login.ok": "entrou no sistema", "login.falha": "teve o login recusado", logout: "saiu do sistema", "senha.definida": "definiu a senha", "senha.recuperada": "trocou a senha pela recuperação", "senha.recuperacao_pedida": "pediu recuperação de senha",
-  "usuario.criado": "convidou", "usuario.nome": "mudou o nome de", "usuario.cargo": "mudou o cargo de", "usuario.convite_reenviado": "reenviou o convite de", "usuario.desativado": "desativou", "usuario.reativado": "reativou", "usuario.proprietario": "mudou o proprietário de",
+  "usuario.criado": "convidou", "usuario.nome": "mudou o nome de", "usuario.cargo": "mudou o cargo de", "usuario.convite_reenviado": "reenviou o convite de", "usuario.desativado": "desativou", "usuario.reativado": "reativou", "usuario.proprietario": "mudou o proprietário de", "usuario.permissao": "mudou uma permissão de",
   "usuario.v2_ligada": "liberou a V2 para", "usuario.v2_desligada": "desligou a V2 de", "metas.areas": "mudou as metas por área", "prazo.criado": "criou o prazo", "prazo.concluido": "concluiu o prazo", "prazo.reaberto": "reabriu o prazo", "prazo.apagado": "apagou o prazo",
   "meta.criada": "criou a meta", "meta.editada": "editou a meta", "meta.apagada": "apagou a meta", "credito.caso": "decidiu um caso de crédito de", "dados.correcao_massa": "corrigiu em massa",
   exportacao: "exportou", importacao: "importou dados em", "exclusao.contato": "apagou a linha", "exclusao.planilha": "apagou a planilha", "exclusao.orgao": "apagou o órgão", "exclusao.definitiva": "excluiu de vez", restauracao: "restaurou",

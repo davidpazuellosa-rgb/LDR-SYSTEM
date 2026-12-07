@@ -1,3 +1,4 @@
+import { PERMISSOES_PESSOA, definirPermissao, permissoesDe } from "@/lib/permissoes-pessoa";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/guard";
@@ -41,6 +42,15 @@ export async function PATCH(
   if (atual.role === CARGO_DESATIVADO) return NextResponse.json({ error: "Conta desativada: reative antes de editar." }, { status: 400 });
 
   // Ação: ligar ou desligar a V2 para esta pessoa (liberação por pessoa; a V1 continua igual).
+  if (body?.action === "permissao") {
+    const acao = PERMISSOES_PESSOA.find(([k]) => k === body?.acao)?.[0];
+    if (!acao) return NextResponse.json({ error: "Permissão inválida." }, { status: 400 });
+    if (atual.role === "admin") return NextResponse.json({ error: "Administrador já pode tudo." }, { status: 400 });
+    const ligado = typeof body?.ligado === "boolean" ? body.ligado : null;
+    await definirPermissao(id, acao, ligado, ator.atorId);
+    await registrarAuditoria({ ...ator, acao: "usuario.permissao", alvoTipo: "usuario", alvoId: id, alvoNome: atual.email, detalhes: { permissao: acao, ligado } }, req);
+    return NextResponse.json({ ok: true, permissoes: await permissoesDe(id, atual.role) });
+  }
   if (body?.action === "v2") {
     if (typeof body?.ligado !== "boolean") return NextResponse.json({ error: "Informe ligado: true ou false." }, { status: 400 });
     await definirV2(id, body.ligado);

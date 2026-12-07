@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { currentRole } from "@/lib/current-role";
-import { can, isAdmin } from "@/lib/permissions";
+import { isAdmin } from "@/lib/permissions";
+import { podePessoa } from "@/lib/permissoes-pessoa";
 import { tipoOrgao } from "@/lib/completude";
 import PageHeader from "@/components/PageHeader";
 import ContactsTable from "@/components/ContactsTable";
@@ -27,6 +28,7 @@ export default async function BaseDetailPage({
   const { regiao } = await searchParams;
   const session = await auth();
   const role = await currentRole(session);
+  const uid = (session?.user as { id?: string } | undefined)?.id;
   if (role === "prevendedor") redirect("/dashboard"); // Pré-vendedor não acessa Bases
 
   // "ordem" é escrita pela ordenação compartilhada (Classificar A→Z/Z→A no cabeçalho).
@@ -151,9 +153,9 @@ export default async function BaseDetailPage({
             nome: session?.user?.name || session?.user?.email || "Usuário",
           }}
           initialSavedAt={lastSaved?.toISOString() ?? null}
-          canDelete={can(role, "contacts.delete")}
-          canImport={can(role, "data.import")}
-          canExport={can(role, "data.export")}
+          canDelete={await podePessoa(uid, role, "contacts.delete")}
+          canImport={await podePessoa(uid, role, "data.import")}
+          canExport={await podePessoa(uid, role, "data.export")}
           canEditHeaders={isAdmin(role)}
         />
       </div>
