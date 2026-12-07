@@ -21,6 +21,7 @@ export type AcaoAuditoria =
   | "prazo.criado" | "prazo.concluido" | "prazo.reaberto" | "prazo.apagado"
   | "meta.criada" | "meta.editada" | "meta.apagada"
   | "credito.caso" | "dados.correcao_massa" | "usuario.permissao"
+  | "mcp.chave_criada" | "mcp.chave_revogada" | "mcp.uso"
   | "exportacao" | "importacao"
   | "exclusao.contato" | "exclusao.planilha" | "exclusao.orgao" | "exclusao.definitiva" | "restauracao"
   | "integracao.hubspot" | "integracao.aluno_a_bordo"

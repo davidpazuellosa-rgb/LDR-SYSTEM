@@ -13,6 +13,7 @@ import LixeiraV2, { type ItemLx } from "@/components/v2/LixeiraV2";
 import VerificarAuditoria from "@/components/v2/VerificarAuditoria";
 import BackupDriveV2 from "@/components/v2/BackupDriveV2";
 import IntegracoesEmpresaV2 from "@/components/v2/IntegracoesEmpresaV2";
+import McpV2 from "@/components/v2/McpV2";
 import { Painel } from "@/components/v2/painel";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ const FRASE: Record<string, string> = {
 const COR = (a: string) => (a === "login.falha" || a.startsWith("exclusao") || a === "usuario.desativado" ? "bg-[var(--v2-vermelho)]" : a.includes("export") || a.startsWith("integracao") || a.endsWith("criado") || a.endsWith("criada") ? "bg-[var(--v2-verde)]" : "bg-[var(--v2-fraco)]");
 
 // Configurações (V2), como na maquete: abas em pílulas. Admin vê tudo; LDR vê conexões, aparência e conta.
-export default async function ConfiguracoesPagina({ searchParams }: { searchParams: Promise<{ aba?: string; cat?: string }> }) {
+export default async function ConfiguracoesPagina({ searchParams }: { searchParams: Promise<{ aba?: string; cat?: string; sub?: string }> }) {
   const sp = await searchParams;
   const session = await auth();
   const papel = (await currentRole(session)) || "ldr";
@@ -61,18 +62,22 @@ export default async function ConfiguracoesPagina({ searchParams }: { searchPara
       <p className="mt-3 border-t border-[var(--v2-linha)] pt-2.5 text-xs text-[var(--v2-fraco)]">Segurança de acesso sem mudanças na V2.</p>
     </Painel>
   );
-  else if (aba === "integra" || aba === "modelos") corpo = (
-    <div className="grid gap-4">
-    {admin && aba === "integra" && <><IntegracoesEmpresaV2 /><BackupDriveV2 /></>}
-    <Painel titulo={aba === "modelos" ? "Modelos de planilha" : admin ? "Minha IA (MCP) e conexões da equipe" : "Minhas conexões"}>
-      <p className="mb-3 text-[13.5px] text-[var(--v2-texto)]">{admin && aba === "integra" ? "Ainda da Fase 3:" : "Esta parte chega na Fase 3 do plano da V2. Ela traz:"}</p>
+  else if (aba === "integra") {
+    const subs: [string, string][] = admin ? [["empresa", "Da empresa"], ["minhas", "Minhas conexões"], ["equipe", "Conexões da equipe"]] : [["minhas", "Minhas conexões"]];
+    const sub = subs.some(([k]) => k === sp.sub) ? sp.sub! : subs[0][0];
+    corpo = (
+      <div className="grid gap-4">
+        {subs.length > 1 && <div role="tablist" aria-label="Integrações" className="inline-flex w-fit rounded-[10px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-[3px]">{subs.map(([k, t]) => <Link key={k} href={`?aba=integra&sub=${k}`} role="tab" aria-selected={sub === k} className={`inline-flex h-8 items-center rounded-lg px-3 font-medium ${sub === k ? "bg-[var(--v2-pri)] text-[var(--v2-pri-txt)]" : "text-[var(--v2-mudo)] hover:text-[var(--v2-tinta)]"}`}>{t}</Link>)}</div>}
+        {sub === "empresa" ? <><IntegracoesEmpresaV2 /><BackupDriveV2 /><p className="text-xs text-[var(--v2-fraco)]">Integrações da empresa valem para todo mundo e só o administrador muda.</p></> : <div><McpV2 parte={sub === "equipe" ? "equipe" : "minhas"} /></div>}
+      </div>
+    );
+  } else if (aba === "modelos") corpo = (
+    <Painel titulo="Modelos de planilha">
+      <p className="mb-3 text-[13.5px] text-[var(--v2-texto)]">Esta parte ainda não foi feita. Ela traz:</p>
       <ul className="grid gap-1.5 text-[13px] text-[var(--v2-mudo)]">
-        {(aba === "modelos" ? ["Modelos com colunas, validações e regras para reaproveitar", "Modelos que já vêm com linhas (Estadual, Municipal por região ou Brasil)", "Usar um modelo ao criar uma planilha nova"]
-          : admin ? ["Minha IA (MCP): cada pessoa conecta a própria IA com chave, permissões e validade", "Conexões da equipe: ver e revogar as chaves de cada pessoa, tudo na auditoria"]
-          : ["Minha IA (MCP): conectar a IA que você usa para ver suas metas, prazos e linhas", "Você escolhe o que a IA pode fazer e por quanto tempo a chave vale", "Cada uso fica na auditoria"]).map((t) => <li key={t} className="flex gap-2"><span className="text-[var(--v2-fraco)]">•</span>{t}</li>)}
+        {["Modelos com colunas, validações e regras para reaproveitar", "Modelos que já vêm com linhas (Estadual, Municipal por região ou Brasil)", "Usar um modelo ao criar uma planilha nova"].map((t) => <li key={t} className="flex gap-2"><span className="text-[var(--v2-fraco)]">•</span>{t}</li>)}
       </ul>
     </Painel>
-    </div>
   );
   else if (aba === "lixeira") {
     const desde = new Date(Date.now() - DIAS_NA_LIXEIRA * 864e5);
