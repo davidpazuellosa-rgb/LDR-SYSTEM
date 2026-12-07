@@ -46,5 +46,6 @@ export function itemDoCaminho(caminho: string, admin: boolean): { grupo: string;
   }
   if (slug === "" && admin) return itemDoCaminho("/v2/painel", admin);
   if (slug === "aparencia") return { grupo: "Sua conta", item: { slug, titulo: "Aparência", icone: "olho", v1: "/configuracoes" } };
+  if (slug === "configuracoes") return { grupo: "Sua conta", item: { slug, titulo: "Configurações", icone: "olho", v1: "/configuracoes" } };
   return null;
 }
