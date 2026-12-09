@@ -312,6 +312,8 @@ export default function ContactsTable({
   // Célula em edição (null = apenas seleção, sem editar) e o caractere inicial ao digitar direto.
   const [editingCell, setEditingCell] = useState<CellRef | null>(null);
   const [editSeed, setEditSeed] = useState<string | null>(null);
+  // Caixa de colar: aparece quando o navegador não deixa o menu ler a área de transferência.
+  const [caixaColar, setCaixaColar] = useState<{ row: number; col: number; transpose: boolean; rect: { startRow: number; endRow: number; startCol: number; endCol: number } | null } | null>(null);
   // Menu de contexto (botão direito) e o submenu "Colar especial".
 const [menu, setMenu] = useState<
   | { type: "cell"; x: number; y: number }
@@ -1883,12 +1885,9 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
     // Cola a partir do canto superior-esquerdo da seleção (igual ao Ctrl+V).
     const startRow = Math.min(anchorCell.row, focusCell.row);
     const startCol = Math.min(anchorCell.col, focusCell.col);
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) await afterPaste(await pasteGrid(startRow, startCol, text, false, selBounds));
-    } catch {
-      toast.error("Não foi possível ler a área de transferência.", "Use Ctrl+V na célula.");
-    }
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch { setCaixaColar({ row: startRow, col: startCol, transpose: false, rect: selBounds }); return; }
+    if (text) await afterPaste(await pasteGrid(startRow, startCol, text, false, selBounds));
   }
 
   // "Colar especial": valores apenas (igual ao colar normal, sem formatação) ou transposto.
@@ -1896,12 +1895,9 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
     if (!anchorCell || !focusCell) return;
     const startRow = Math.min(anchorCell.row, focusCell.row);
     const startCol = Math.min(anchorCell.col, focusCell.col);
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) await afterPaste(await pasteGrid(startRow, startCol, text, transpose, selBounds));
-    } catch {
-      toast.error("Não foi possível ler a área de transferência.", "Use Ctrl+V na célula.");
-    }
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch { setCaixaColar({ row: startRow, col: startCol, transpose, rect: selBounds }); return; }
+    if (text) await afterPaste(await pasteGrid(startRow, startCol, text, transpose, selBounds));
   }
 
   // Abre o menu de contexto (botão direito) na posição do cursor.
@@ -3518,6 +3514,28 @@ async function saveCell(id: string, key: string, value: string) {
           )}
         </div>
       </div>
+
+      {caixaColar && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/30 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setCaixaColar(null); }}>
+          <form
+            role="dialog" aria-modal="true" aria-label="Colar na planilha"
+            className="w-[min(440px,100%)] rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+            onSubmit={async (e) => { e.preventDefault(); const t = (e.currentTarget.elements.namedItem("t") as HTMLTextAreaElement).value; const c = caixaColar; setCaixaColar(null); if (t) await afterPaste(await pasteGrid(c.row, c.col, t, c.transpose, c.rect)); }}
+          >
+            <h2 className="text-base font-semibold text-slate-800">Colar na planilha</h2>
+            <p className="mb-3 mt-1 text-sm text-slate-500">Clique com o botão direito na caixa e escolha Colar (ou Ctrl+V). Vai a partir da célula selecionada.</p>
+            <textarea
+              name="t" autoFocus rows={4}
+              onPaste={async (e) => { const t = e.clipboardData.getData("text/plain"); if (!t) return; e.preventDefault(); const c = caixaColar; setCaixaColar(null); await afterPaste(await pasteGrid(c.row, c.col, t, c.transpose, c.rect)); }}
+              className="w-full rounded-lg border border-slate-200 p-2.5 font-mono text-xs text-slate-700 outline-none focus:border-slate-400"
+            />
+            <div className="mt-3 flex justify-end gap-2">
+              <button type="button" onClick={() => setCaixaColar(null)} className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-600">Cancelar</button>
+              <button type="submit" className="rounded-lg bg-slate-800 px-3.5 py-2 text-sm font-semibold text-white">Colar na planilha</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {historicoOpen && (
         <HistoricoModal
