@@ -111,6 +111,8 @@ export default function PlanilhaV2(p: Props) {
   const [cur, setCur] = useState<{ r: number; c: number } | null>(null);
   const [ext, setExt] = useState<{ r: number; c: number } | null>(null); // outra ponta da seleção (Shift ou arrastar)
   const arrastando = useRef(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null); // menu do botão direito
+  const [caixaColar, setCaixaColar] = useState(false); // quando o navegador não deixa ler a área de transferência
   const [edit, setEdit] = useState<{ valor: string } | null>(null);
   // Referência imediata do texto em edição: quem digita rápido manda teclas antes de o campo aparecer.
   const editRef = useRef<{ valor: string } | null>(null);
@@ -426,12 +428,7 @@ export default function PlanilhaV2(p: Props) {
     if (ctrl && (k.toLowerCase() === "y" || (k.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); refazerAcao(); return; }
     if (ctrl && k.toLowerCase() === "b") { e.preventDefault(); formatar({ b: !fmtAtual.b }); return; }
     if (ctrl && k.toLowerCase() === "i") { e.preventDefault(); formatar({ i: !fmtAtual.i }); return; }
-    if (ctrl && k.toLowerCase() === "c" && faixa) {
-      e.preventDefault();
-      const txt = vis.slice(faixa.r1, faixa.r2 + 1).map((l) => chavesGrade.slice(faixa.c1, faixa.c2 + 1).map((kk) => val(l, kk)).join("\t")).join("\n");
-      navigator.clipboard?.writeText(txt).catch(() => {});
-      return;
-    }
+    if (ctrl && (k.toLowerCase() === "c" || k.toLowerCase() === "x")) return; // o navegador dispara copiar/recortar (onCopy/onCut)
     if (!cur) { if (k.startsWith("Arrow") && vis.length) { e.preventDefault(); irPara(0, 0); } return; }
     const ponta = e.shiftKey && k.startsWith("Arrow") ? ext ?? cur : cur, est = e.shiftKey && k.startsWith("Arrow");
     if (k === "ArrowDown") { e.preventDefault(); irPara(ponta.r + 1, ponta.c, est); }
@@ -446,9 +443,37 @@ export default function PlanilhaV2(p: Props) {
   }
   function colar(e: React.ClipboardEvent) {
     if (editRef.current || !cur) return;
-    const m = lerColagem(e.clipboardData.getData("text/plain"));
-    if (!m.length) return;
+    const txt = e.clipboardData.getData("text/plain");
+    if (!txt) return;
     e.preventDefault();
+    colarTexto(txt);
+  }
+  // Texto da seleção no formato do Excel (colunas por tab, linhas por quebra).
+  const textoDaFaixa = () => (faixa ? vis.slice(faixa.r1, faixa.r2 + 1).map((l) => chavesGrade.slice(faixa.c1, faixa.c2 + 1).map((kk) => val(l, kk)).join("\t")).join("\n") : "");
+  // Copiar/recortar pelo teclado: evento nativo, não precisa de permissão.
+  function aoCopiar(e: React.ClipboardEvent, recortar = false) {
+    if (editRef.current || !faixa) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", textoDaFaixa());
+    if (recortar) limparFaixa();
+  }
+  async function copiarFaixa(): Promise<boolean> {
+    try { await navigator.clipboard.writeText(textoDaFaixa()); return true; } catch { /* tenta o jeito antigo */ }
+    grade.current?.focus();
+    if (document.execCommand("copy")) return true;
+    toast.error("O navegador não deixou copiar.", "Use Ctrl+C (Cmd+C no Mac).");
+    return false;
+  }
+  const limparFaixa = () => gravar(celulasDaFaixa().map(({ l, k: kk }) => ({ id: l.id, key: kk, valor: "" })));
+  async function colarDoMenu() {
+    let txt = "";
+    try { txt = await navigator.clipboard.readText(); } catch { setCaixaColar(true); return; }
+    if (txt) colarTexto(txt);
+  }
+  function colarTexto(txt: string) {
+    if (!cur) return;
+    const m = lerColagem(txt);
+    if (!m.length) return;
     const pedidos: { id: string; key: string; valor: string }[] = [];
     m.forEach((linha, i) => linha.forEach((v, j) => {
       const l = vis[cur.r + i], k = chavesGrade[cur.c + j];
@@ -668,7 +693,7 @@ export default function PlanilhaV2(p: Props) {
       </div>
 
       {/* grade */}
-      <div ref={grade} tabIndex={0} onKeyDown={teclas} onPaste={colar} onScroll={(e) => setTopo(e.currentTarget.scrollTop)} aria-label="Planilha"
+      <div ref={grade} tabIndex={0} onKeyDown={teclas} onPaste={colar} onCopy={(e) => aoCopiar(e)} onCut={(e) => aoCopiar(e, true)} onScroll={(e) => setTopo(e.currentTarget.scrollTop)} aria-label="Planilha"
         className="min-h-[200px] flex-1 overflow-auto rounded-[12px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-pri-suave)]">
         <table className="v2-grade min-w-[980px] select-none border-separate border-spacing-0" style={{ fontSize: `${fonte.toFixed(2)}px` }}>
           <thead>
@@ -705,6 +730,37 @@ export default function PlanilhaV2(p: Props) {
           </tbody>
         </table>
       </div>
+      {menu && (
+        <>
+          <div className="fixed inset-0 z-50" onMouseDown={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+          <div role="menu" aria-label="Ações da célula" className="fixed z-50 w-[220px] rounded-[12px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-1.5 shadow-[0_12px_40px_rgba(13,33,73,.18)]" style={{ left: menu.x, top: menu.y }}
+            onKeyDown={(e) => { if (e.key === "Escape") { setMenu(null); grade.current?.focus(); } }}>
+            {([
+              ["Copiar", "Ctrl+C", () => copiarFaixa()],
+              ["Recortar", "Ctrl+X", () => copiarFaixa().then((ok) => { if (ok) limparFaixa(); })],
+              ["Colar", "Ctrl+V", () => colarDoMenu()],
+              ["Limpar", "Delete", () => limparFaixa()],
+            ] as [string, string, () => void][]).map(([t, atalho, f], i) => (
+              <button key={t} type="button" role="menuitem" autoFocus={i === 2} onClick={() => { setMenu(null); grade.current?.focus(); f(); }}
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] hover:bg-[var(--v2-hover)] ${t === "Limpar" ? "text-[var(--v2-vermelho)]" : "text-[var(--v2-texto)]"}`}>
+                {t}<span className="text-[11px] text-[var(--v2-fraco)]">{atalho}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {caixaColar && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[rgba(13,33,73,.35)] p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setCaixaColar(false); }}>
+          <form role="dialog" aria-modal="true" aria-label="Colar na planilha" className="w-[min(440px,100%)] rounded-[16px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-5 shadow-2xl"
+            onSubmit={(e) => { e.preventDefault(); const t = (e.currentTarget.elements.namedItem("t") as HTMLTextAreaElement).value; setCaixaColar(false); grade.current?.focus(); if (t) colarTexto(t); }}>
+            <h2 className="text-[17px] font-semibold text-[var(--v2-tinta)]">Colar na planilha</h2>
+            <p className="mb-3 mt-1 text-[13px] text-[var(--v2-mudo)]">Clique com o botão direito na caixa e escolha Colar (ou Ctrl+V). Vai a partir da célula selecionada.</p>
+            <textarea name="t" autoFocus rows={4} onPaste={(e) => { const t = e.clipboardData.getData("text/plain"); if (!t) return; e.preventDefault(); setCaixaColar(false); grade.current?.focus(); colarTexto(t); }}
+              className="w-full rounded-[10px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-2.5 font-mono text-[12.5px] text-[var(--v2-texto)] outline-none focus:border-[var(--v2-pri)]" />
+            <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setCaixaColar(false)} className="h-[38px] rounded-[10px] border border-[var(--v2-linha)] px-3.5 font-medium text-[var(--v2-mudo)]">Cancelar</button><button type="submit" className="h-[38px] rounded-[10px] bg-[var(--v2-pri)] px-3.5 font-semibold text-[var(--v2-pri-txt)]">Colar na planilha</button></div>
+          </form>
+        </div>
+      )}
       {msg && <div className="mt-1.5 flex shrink-0 flex-wrap items-center gap-2 text-[12.5px]" role="status">{msg}<button type="button" className="text-[var(--v2-fraco)] hover:text-[var(--v2-tinta)]" aria-label="Fechar aviso" onClick={() => setMsg(null)}><I n="x" t={14} /></button></div>}
 
       {/* rodapé: páginas e legenda */}
@@ -767,11 +823,13 @@ export default function PlanilhaV2(p: Props) {
       <td key={k} data-rc={`${r}:${c}`} className={`${base} ${cls} ${ehCur ? "sel" : ""} ${sel.has(l.id) || (naFaixa(r, c) && !!ext) ? "marc" : ""} ${span ? "mescla" : ""}`} style={estilo} title={dicaCelula(v) || undefined}
         rowSpan={span?.rs} colSpan={span?.cs}
         onMouseDown={(e) => {
+          if (e.button === 2) { if (!naFaixa(r, c)) { if (editRef.current) terminar(true); setCur({ r, c }); setExt(null); } return; }
           if (e.shiftKey && cur) { e.preventDefault(); setExt({ r, c }); return; }
           arrastando.current = true;
           if (!ehCur) { if (editRef.current) terminar(true); setCur({ r, c }); }
           setExt(null);
         }}
+        onContextMenu={(e) => { if (editRef.current) return; e.preventDefault(); setMenu({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 220) }); }}
         onMouseEnter={() => { if (arrastando.current && cur && !editRef.current && (cur.r !== r || cur.c !== c)) setExt({ r, c }); }}
         onDoubleClick={() => comecar()}>
         {ehCur && edit ? (
