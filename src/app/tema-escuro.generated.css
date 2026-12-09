@@ -1,4 +1,4 @@
-/* ARQUIVO GERADO por scripts/gerar-tema-escuro.mjs — não edite à mão. Tema escuro: 147 regras. */
+/* ARQUIVO GERADO por scripts/gerar-tema-escuro.mjs — não edite à mão. Tema escuro: 148 regras. */
 .dark .accent-indigo-600{accent-color:#a5b4fc}
 .dark .bg-amber-100{background-color:rgba(245,158,11,0.18)}
 .dark .bg-amber-300{background-color:rgba(245,158,11,0.36)}
@@ -66,6 +66,7 @@
 .dark .divide-slate-50 > :not(:last-child){border-color:#222850}
 .dark .focus-visible\:ring-indigo-300:focus-visible{--tw-ring-color:rgba(99,102,241,0.35)}
 .dark .focus\:border-indigo-300:focus{border-color:rgba(99,102,241,0.35)}
+.dark .focus\:border-slate-400:focus{border-color:#4a5390}
 .dark .focus\:ring-indigo-100:focus{--tw-ring-color:rgba(99,102,241,0.35)}
 .dark .focus\:ring-indigo-200:focus{--tw-ring-color:rgba(99,102,241,0.35)}
 .dark .focus\:ring-zinc-400:focus{--tw-ring-color:#4a5390}
