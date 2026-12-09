@@ -1,4 +1,4 @@
-/* ARQUIVO GERADO por scripts/gerar-tema-escuro.mjs — não edite à mão. Tema escuro: 148 regras. */
+/* ARQUIVO GERADO por scripts/gerar-tema-escuro.mjs — não edite à mão. Tema escuro: 149 regras. */
 .dark .accent-indigo-600{accent-color:#a5b4fc}
 .dark .bg-amber-100{background-color:rgba(245,158,11,0.18)}
 .dark .bg-amber-300{background-color:rgba(245,158,11,0.36)}
@@ -85,6 +85,7 @@
 .dark .hover\:bg-slate-50\/60:hover{background-color:rgba(26,31,72,0.6)}
 .dark .hover\:bg-slate-50\/70:hover{background-color:rgba(26,31,72,0.7)}
 .dark .hover\:bg-slate-50\/80:hover{background-color:rgba(26,31,72,0.8)}
+.dark .hover\:bg-white:hover{background-color:#171c42}
 .dark .hover\:bg-white\/25:hover{background-color:rgba(23,28,66,0.25)}
 .dark .hover\:bg-white\/50:hover{background-color:rgba(23,28,66,0.5)}
 .dark .hover\:bg-white\/60:hover{background-color:rgba(23,28,66,0.6)}

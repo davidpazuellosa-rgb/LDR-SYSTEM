@@ -24,6 +24,7 @@ export default function UsuariosV2({ meId }: { meId: string }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const [convite, setConvite] = useState(false);
   const [desat, setDesat] = useState<U | null>(null);
+  const [linkConvite, setLinkConvite] = useState<{ email: string; link: string } | null>(null);
   const carregar = useCallback(async () => {
     const r = await fetch(apiPath("/api/users")).catch(() => null);
     if (!r?.ok) { toast.error("Não foi possível carregar os usuários."); setUs([]); return; }
@@ -34,6 +35,7 @@ export default function UsuariosV2({ meId }: { meId: string }) {
     const r = await fetch(apiPath(`/api/users/${u.id}`), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) }).catch(() => null);
     const d = await r?.json().catch(() => ({}));
     if (!r?.ok) { toast.error("Não foi possível salvar.", d?.error || ""); return; }
+    if (d?.inviteLink) { setLinkConvite({ email: u.email, link: d.inviteLink }); carregar(); return; }
     toast.success(ok, corpo.action === "reinvite" && d?.emailSent === false ? "O e-mail não saiu; confira a integração de e-mail." : undefined);
     carregar();
   };
@@ -81,7 +83,14 @@ export default function UsuariosV2({ meId }: { meId: string }) {
           <div className="mt-4 flex justify-end"><button type="button" onClick={() => setAberto(null)} className="h-[38px] rounded-[10px] bg-[var(--v2-pri)] px-3.5 font-semibold text-[var(--v2-pri-txt)]">Pronto</button></div>
         </Modal>
       ); })()}
-      {convite && <Convite onFechar={() => setConvite(false)} onFeito={(aviso) => { setConvite(false); toast.success("Convite enviado.", aviso); carregar(); }} />}
+      {convite && <Convite onFechar={() => setConvite(false)} onFeito={(aviso, link, email) => { setConvite(false); if (link && email) setLinkConvite({ email, link }); else toast.success("Convite enviado.", aviso); carregar(); }} />}
+      {linkConvite && (
+        <Modal titulo="Link do convite" onFechar={() => setLinkConvite(null)}>
+          <p className="mb-3 text-[13px] text-[var(--v2-mudo)]">O e-mail do sistema ainda não está configurado. Copie o link e mande para <b className="text-[var(--v2-tinta)]">{linkConvite.email}</b> (por WhatsApp, por exemplo). Ele serve para a pessoa criar a própria senha e vale uma vez.</p>
+          <div className="flex items-center gap-2 rounded-[10px] border border-[var(--v2-linha)] bg-[var(--v2-hover)] px-3 py-2"><code className="min-w-0 flex-1 truncate font-mono text-[12px] text-[var(--v2-tinta)]">{linkConvite.link}</code><button type="button" onClick={() => navigator.clipboard?.writeText(linkConvite.link).then(() => toast.success("Link copiado.")).catch(() => toast.error("Não foi possível copiar.", "Selecione o link e copie."))} className="shrink-0 rounded-lg px-2 py-1 text-[12px] font-semibold text-[var(--v2-tinta)] hover:bg-[var(--v2-sup)]">Copiar</button></div>
+          <div className="mt-4 flex justify-end"><button type="button" onClick={() => setLinkConvite(null)} className="h-[38px] rounded-[10px] bg-[var(--v2-pri)] px-3.5 font-semibold text-[var(--v2-pri-txt)]">Pronto</button></div>
+        </Modal>
+      )}
       {desat && (
         <Modal titulo={`Desativar ${desat.name || desat.email}?`} onFechar={() => setDesat(null)}>
           <form onSubmit={async (e) => { e.preventDefault(); const motivo = (e.currentTarget.elements.namedItem("m") as HTMLInputElement).value; const r = await fetch(apiPath(`/api/users/${desat.id}`), { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ motivo }) }).catch(() => null); if (!r?.ok) { toast.error("Não foi possível desativar.", (await r?.json().catch(() => ({})))?.error || ""); return; } setDesat(null); toast.success("Conta desativada."); carregar(); }}>
@@ -103,13 +112,13 @@ function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () =>
   );
 }
 
-function Convite({ onFechar, onFeito }: { onFechar: () => void; onFeito: (aviso?: string) => void }) {
+function Convite({ onFechar, onFeito }: { onFechar: () => void; onFeito: (aviso?: string, link?: string, email?: string) => void }) {
   const toast = useToast();
   const [f, setF] = useState({ name: "", email: "", role: "ldr" });
   const [enviando, setEnviando] = useState(false);
   return (
     <Modal titulo="Convidar pessoa" onFechar={onFechar}>
-      <form onSubmit={async (e) => { e.preventDefault(); setEnviando(true); const r = await fetch(apiPath("/api/users"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) }).catch(() => null); const d = await r?.json().catch(() => ({})); setEnviando(false); if (!r?.ok) { toast.error("Não foi possível convidar.", d?.error || ""); return; } onFeito(d?.emailSent === false ? "O e-mail não saiu; reenvie depois." : `O link vai só para ${f.email}.`); }}>
+      <form onSubmit={async (e) => { e.preventDefault(); setEnviando(true); const r = await fetch(apiPath("/api/users"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) }).catch(() => null); const d = await r?.json().catch(() => ({})); setEnviando(false); if (!r?.ok) { toast.error("Não foi possível convidar.", d?.error || ""); return; } onFeito(d?.emailSent === false ? "O e-mail não saiu; reenvie depois." : `O link vai só para ${f.email}.`, d?.inviteLink, f.email); }}>
         <p className="mb-3 text-[13px] text-[var(--v2-mudo)]">A pessoa recebe um e-mail para criar a própria senha.</p>
         <label className="mb-3 grid gap-1 text-xs font-medium text-[var(--v2-mudo)]">Nome<input autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={campo} /></label>
         <label className="mb-3 grid gap-1 text-xs font-medium text-[var(--v2-mudo)]">E-mail<input type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} className={campo} /></label>

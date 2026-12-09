@@ -83,5 +83,8 @@ export async function POST(req: Request) {
   const mail = await sendInviteEmail({ to: created.email, name: created.name, link: inviteLink, role: ROLE_LABELS[role] || role });
   // O link NUNCA volta para quem convidou: só a pessoa convidada (por e-mail) pode definir a própria senha.
   await registrarAuditoria({ ...ator, acao: "convite.link_gerado", alvoTipo: "usuario", alvoId: created.id, alvoNome: created.email, detalhes: { emailEnviado: mail.sent } }, req);
-  return NextResponse.json({ ...created, pending: true, emailSent: mail.sent, emailReason: mail.reason });
+  // Sem provedor de e-mail configurado, o link volta para o admin mandar por outro meio (fica na auditoria).
+  const semEmail = !mail.sent && !process.env.RESEND_API_KEY;
+  if (semEmail) await registrarAuditoria({ ...ator, acao: "convite.link_gerado", alvoTipo: "usuario", alvoId: created.id, alvoNome: created.email, detalhes: { linkMostradoAoAdmin: true, motivo: "sem e-mail configurado" } }, req);
+  return NextResponse.json({ ...created, pending: true, emailSent: mail.sent, emailReason: mail.reason, ...(semEmail ? { inviteLink } : {}) });
 }

@@ -68,9 +68,10 @@ export async function PATCH(
     await prisma.user.update({ where: { id }, data: { passwordHash: sentinel } });
     const inviteLink = buildInviteLink(req, token);
     const mail = await sendInviteEmail({ to: target.email, name: target.name, link: inviteLink, role: ROLE_LABELS[target.role] || target.role });
-    await registrarAuditoria({ ...ator, acao: "usuario.convite_reenviado", alvoTipo: "usuario", alvoId: id, alvoNome: target.email, detalhes: { emailEnviado: mail.sent } }, req);
-    // O link NUNCA volta para o administrador: só a pessoa (por e-mail) define a própria senha.
-    return NextResponse.json({ ok: true, emailSent: mail.sent, emailReason: mail.reason });
+    // O link só volta para o administrador quando não há provedor de e-mail configurado (fica na auditoria).
+    const semEmail = !mail.sent && !process.env.RESEND_API_KEY;
+    await registrarAuditoria({ ...ator, acao: "usuario.convite_reenviado", alvoTipo: "usuario", alvoId: id, alvoNome: target.email, detalhes: { emailEnviado: mail.sent, linkMostradoAoAdmin: semEmail } }, req);
+    return NextResponse.json({ ok: true, emailSent: mail.sent, emailReason: mail.reason, ...(semEmail ? { inviteLink } : {}) });
   }
 
   const data: Record<string, string> = {};

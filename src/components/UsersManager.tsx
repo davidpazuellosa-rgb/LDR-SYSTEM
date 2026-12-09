@@ -95,6 +95,9 @@ export default function UsersManager({
   const [propByUser, setPropByUser] = useState<Record<string, string>>(proprietarioByUser);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Link do convite para mandar por outro meio (só vem quando o e-mail do servidor não está configurado).
+  const [linkConvite, setLinkConvite] = useState<{ email: string; link: string } | null>(null);
+  const [copiado, setCopiado] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [metaUser, setMetaUser] = useState<{ id: string; name: string } | null>(null);
 
@@ -120,7 +123,8 @@ export default function UsersManager({
       if (data.role === "prevendedor" && form.proprietario) setPropByUser((prev) => ({ ...prev, [data.id]: form.proprietario }));
       setOpen(false);
       setForm({ name: "", email: "", role: "ldr", proprietario: "" });
-      if (data.emailSent) toast.success("Convite enviado por e-mail.", data.email);
+      if (data.inviteLink) setLinkConvite({ email: data.email, link: data.inviteLink });
+      else if (data.emailSent) toast.success("Convite enviado por e-mail.", data.email);
       else toast.error("Convite criado, mas o e-mail não saiu.", data.emailReason || "Use \"Gerar novo link\" para tentar o envio de novo.");
     } catch (err) {
       toast.dismiss(loadingId);
@@ -210,7 +214,8 @@ export default function UsersManager({
         return;
       }
       setUsers((prev) => prev.map((item) => (item.id === user.id ? { ...item, pending: true } : item)));
-      if (data.emailSent) toast.success("Novo link enviado por e-mail.", user.email);
+      if (data.inviteLink) setLinkConvite({ email: user.email, link: data.inviteLink });
+      else if (data.emailSent) toast.success("Novo link enviado por e-mail.", user.email);
       else toast.error("O e-mail não saiu.", data.emailReason || "Tente de novo em instantes.");
     } catch (err) {
       toast.dismiss(loadingId);
@@ -302,6 +307,19 @@ export default function UsersManager({
 
   return (
     <div className="space-y-6">
+      {linkConvite && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/30 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) { setLinkConvite(null); setCopiado(false); } }}>
+          <div role="dialog" aria-modal="true" aria-label="Link do convite" className="w-[min(480px,100%)] rounded-xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <h2 className="text-base font-semibold text-slate-800">Link do convite</h2>
+            <p className="mb-3 mt-1 text-sm text-slate-500">O e-mail do sistema ainda não está configurado. Copie o link e mande para <b>{linkConvite.email}</b> (por WhatsApp, por exemplo). Ele serve para a pessoa criar a própria senha e vale uma vez.</p>
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+              <code className="min-w-0 flex-1 truncate text-xs text-slate-700">{linkConvite.link}</code>
+              <button type="button" onClick={() => navigator.clipboard?.writeText(linkConvite.link).then(() => setCopiado(true)).catch(() => setCopiado(false))} className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-white">{copiado ? "Copiado" : "Copiar"}</button>
+            </div>
+            <div className="mt-4 flex justify-end"><button type="button" onClick={() => { setLinkConvite(null); setCopiado(false); }} className="rounded-lg bg-slate-800 px-3.5 py-2 text-sm font-semibold text-white">Pronto</button></div>
+          </div>
+        </div>
+      )}
       {/* Cabeçalho: legenda de cargos + ação */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-2">
