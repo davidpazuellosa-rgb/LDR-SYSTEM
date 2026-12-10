@@ -54,7 +54,10 @@ export default function UsuariosV2({ meId }: { meId: string }) {
     ) },
     { chave: "a", titulo: "", direita: true, celula: (u) => u.desativado ? <button type="button" className={btnS} onClick={() => patch(u, { action: "reativar" }, "Conta reativada.")}>Reativar</button>
       : u.pending ? <button type="button" className={btnS} onClick={() => patch(u, { action: "reinvite" }, "Convite reenviado.")}>Reenviar</button>
-      : u.id === meId ? null : <button type="button" onClick={() => setDesat(u)} title="Desativar" aria-label={`Desativar ${u.name || u.email}`} className="grid h-8 w-8 place-items-center rounded-lg text-[var(--v2-mudo)] hover:bg-[var(--v2-vermelho-suave)] hover:text-[var(--v2-vermelho)]"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></svg></button> },
+      : u.id === meId ? null : <span className="inline-flex items-center gap-1">
+        <button type="button" className={btnS} onClick={() => { if (confirm(`Gerar um link para ${u.name || u.email} criar uma senha nova? A senha atual deixa de funcionar.`)) patch(u, { action: "reinvite" }, "Link para redefinir a senha enviado por e-mail."); }}>Redefinir senha</button>
+        <button type="button" onClick={() => setDesat(u)} title="Desativar" aria-label={`Desativar ${u.name || u.email}`} className="grid h-8 w-8 place-items-center rounded-lg text-[var(--v2-mudo)] hover:bg-[var(--v2-vermelho-suave)] hover:text-[var(--v2-vermelho)]"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></svg></button>
+      </span> },
   ];
   return (
     <>
