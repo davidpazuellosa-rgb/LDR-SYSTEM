@@ -7,7 +7,7 @@ import { registrarCelulas } from "@/lib/auditoria";
 import { tipoOrgao, regiaoDoNomeDaBase } from "@/lib/completude";
 import { soTracos, valorConta, ehNaoPossui } from "@/lib/valor-conta";
 import { ufSiglaEstrita } from "@/lib/uf";
-import { cached, invalidarCache } from "@/lib/mini-cache";
+import { cachedSWR, invalidarCache } from "@/lib/mini-cache";
 
 export type TipoProblema = "duplicadas" | "tracos" | "email" | "telefone" | "site" | "nome" | "espacos";
 export const PROBLEMA: Record<TipoProblema, { titulo: string; g: 1 | 2 | 3; massa: boolean }> = {
@@ -43,7 +43,7 @@ export function problemasDaLinha(l: Record<string, string | null>): { tipo: Tipo
 
 export type Problema = { id: string; tipo: TipoProblema; titulo: string; baseId: string; planilha: string; n: number; g: 1 | 2 | 3; exemplo: string; massa: boolean };
 export function diagnostico() {
-  return cached("v2:saude", 120000, async () => {
+  return cachedSWR("v2:saude", 120000, 900000, async () => {
     const [linhas, bases] = await Promise.all([
       prisma.contact.findMany({ where: { deletedAt: null, cidade: { not: null } }, select: Object.fromEntries(["id", "baseId", "estado", ...CAMPOS_TEXTO].map((k) => [k, true])) as Record<string, true> }) as unknown as Promise<Record<string, string | null>[]>,
       prisma.base.findMany({ select: { id: true, name: true } }),

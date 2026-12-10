@@ -5,6 +5,7 @@
 // menu abre ele numa aba nova (o menu avisa por um evento "v2:nova-aba"); × fecha.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { avisarNavegacao } from "@/components/v2/ProgressoV2";
 import { useTitle } from "@/components/TitleContext";
 import { itemDoCaminho } from "@/components/v2/nav";
 import Icone from "@/components/v2/Icone";
@@ -52,6 +53,7 @@ export default function AbasV2({ admin }: { admin: boolean }) {
 
   const novaAba = useCallback((url: string) => {
     setE((v) => abrirNova(v, { url, titulo: tituloDe(url, admin) }));
+    avisarNavegacao(url);
     router.push(url);
   }, [admin, router]);
 
@@ -65,12 +67,13 @@ export default function AbasV2({ admin }: { admin: boolean }) {
     if (i === e.atual) return;
     const alvo = e.abas[i];
     setE({ ...e, atual: i });
+    avisarNavegacao(alvo.url);
     router.push(alvo.url);
   }
   function fecharAba(i: number) {
     const n = fechar(e, i, inicio);
     setE(n);
-    if (i === e.atual || e.abas.length === 1) router.push(n.abas[n.atual].url);
+    if (i === e.atual || e.abas.length === 1) { avisarNavegacao(n.abas[n.atual].url); router.push(n.abas[n.atual].url); }
   }
 
   return (

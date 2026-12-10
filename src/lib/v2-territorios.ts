@@ -7,11 +7,11 @@ import { REQUIRED_FIELDS } from "@/lib/completude";
 import { valorConta } from "@/lib/valor-conta";
 import { ufSiglaEstrita } from "@/lib/uf";
 import { ESTADO_TODOS } from "@/lib/meta-progress";
-import { cached, invalidarCache } from "@/lib/mini-cache";
+import { cachedSWR, invalidarCache } from "@/lib/mini-cache";
 
 // Linhas e completas por planilha e estado (cache de 2 minutos).
 function porBaseEUf() {
-  return cached("v2:terr-base-uf", 120000, async () => {
+  return cachedSWR("v2:terr-base-uf", 120000, 900000, async () => {
     const linhas = await prisma.contact.findMany({ where: { deletedAt: null, cidade: { not: null } }, select: Object.fromEntries(["baseId", ...REQUIRED_FIELDS].map((k) => [k, true])) as Record<string, true> }) as unknown as Record<string, string | null>[];
     const m = new Map<string, { linhas: number; completas: number }>();
     for (const l of linhas) {

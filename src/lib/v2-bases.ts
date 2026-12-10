@@ -2,7 +2,7 @@
 // personalizadas, linhas em branco não contam), % atualizadas (linha confirmada dentro da janela),
 // quem está nela agora e a última edição. Agrupadas por órgão.
 import { prisma } from "@/lib/prisma";
-import { cached } from "@/lib/mini-cache";
+import { cachedSWR } from "@/lib/mini-cache";
 import { isCompleteVisivel, customsCompletos, isRowVazia, tipoOrgao, regiaoDoNomeDaBase, type ReqRow } from "@/lib/completude";
 import { parseCustomCols, ensureContactCustomTable } from "@/lib/custom-columns";
 import { parseHiddenCols } from "@/lib/base-columns";
@@ -17,7 +17,7 @@ export type PlanilhaV2 = {
 type Linha = ReqRow & { id: string; baseId: string; updatedAt: Date };
 
 export async function planilhasV2(): Promise<{ planilhas: PlanilhaV2[]; janela: number }> {
-  const dados = await cached("v2:bases", 15000, async () => {
+  const dados = await cachedSWR("v2:bases", 15000, 60000, async () => {
     await ensureAreas();
     const janela = await janelaMeses();
     const desde = new Date(Date.now() - janela * 30.44 * 864e5);

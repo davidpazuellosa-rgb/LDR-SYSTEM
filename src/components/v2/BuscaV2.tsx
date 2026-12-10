@@ -4,6 +4,7 @@
 // Páginas do menu respondem na hora; planilhas, cidades e pessoas chegam ~200 ms depois de a
 // pessoa parar de digitar. ↑ ↓ escolhem, Enter abre, Esc fecha.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { avisarNavegacao } from "@/components/v2/ProgressoV2";
 import { useRouter } from "next/navigation";
 import { apiPath } from "@/lib/path";
 import Icone from "@/components/v2/Icone";
@@ -97,6 +98,7 @@ export default function BuscaV2({ admin }: { admin: boolean }) {
   function ir(a: Achado | undefined) {
     if (!a) return;
     fechar();
+    avisarNavegacao(a.href);
     router.push(a.href);
   }
 

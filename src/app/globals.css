@@ -173,3 +173,10 @@ body {
 /* Só nas tabelas e listas da própria V2 (a planilha tem a densidade dela). */
 .v2-dens-compacta .v2-tabela tbody td, .v2-dens-compacta .v2-lista > li { padding-top: 5px; padding-bottom: 5px; }
 .v2-dens-confortavel .v2-tabela tbody td, .v2-dens-confortavel .v2-lista > li { padding-top: 14px; padding-bottom: 14px; }
+
+/* V2: barra de carregamento no topo e esqueleto das telas */
+@keyframes v2-barra { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+.v2-barra { animation: v2-barra 1.1s ease-in-out infinite; }
+@keyframes v2-pulsa { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.v2-pulsa { animation: v2-pulsa 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .v2-barra, .v2-pulsa { animation: none; } }

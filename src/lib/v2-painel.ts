@@ -9,7 +9,7 @@ import { startOfDay } from "@/lib/meta-progress";
 import { REQUIRED_FIELDS } from "@/lib/completude";
 import { valorConta } from "@/lib/valor-conta";
 import { ufSiglaEstrita } from "@/lib/uf";
-import { cached } from "@/lib/mini-cache";
+import { cachedSWR } from "@/lib/mini-cache";
 import { areasComPct } from "@/lib/v2-areas";
 import { listarPrazos } from "@/lib/v2-prazos";
 import { metaDiaria, fracaoDoDia, ritmo } from "@/lib/v2-ldr-calc";
@@ -18,7 +18,7 @@ const nomeDe = (u: { name: string | null; email: string }) => u.name || u.email.
 
 // % de linhas completas por UF (todas as planilhas). Pesado: cache de 2 minutos.
 export function progressoPorUf() {
-  return cached("v2:mapa-uf", 120000, async () => {
+  return cachedSWR("v2:mapa-uf", 120000, 900000, async () => {
     const linhas = await prisma.contact.findMany({ where: { deletedAt: null, cidade: { not: null } }, select: Object.fromEntries(REQUIRED_FIELDS.map((k) => [k, true])) as Record<string, true> }) as unknown as Record<string, string | null>[];
     const m = new Map<string, { linhas: number; completas: number }>();
     for (const l of linhas) {

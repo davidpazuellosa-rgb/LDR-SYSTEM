@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import BarraProgresso, { useNavegando } from "@/components/v2/ProgressoV2";
 import { ToastProvider } from "@/components/Toast";
 import { TitleProvider, useTitle } from "@/components/TitleContext";
 import { DialogProvider } from "@/components/Dialog";
@@ -76,11 +77,12 @@ export default function V2Shell({
   children: React.ReactNode;
 }) {
   const caminho = usePathname() || "/v2";
+  const indo = useNavegando();
   const [recolhido, setRecolhido] = useState(menuRecolhido);
   const [contaAberta, setContaAberta] = useState(false);
   const contaRef = useRef<HTMLDivElement>(null);
   const nome = user.name || user.email || "Você";
-  const atual = itemDoCaminho(caminho, admin);
+  const atual = itemDoCaminho(indo ? indo.split("?")[0] : caminho, admin);
   // Tema claro/escuro: o mesmo da V1 (classe .dark no <html>, guardada em localStorage "tema").
   const [escuro, setEscuro] = useState(false);
   useEffect(() => {
@@ -122,6 +124,7 @@ export default function V2Shell({
             ...(pref.texto !== "m" ? { zoom: pref.texto === "p" ? 0.92 : 1.08 } : {}),
           }}
         >
+          <BarraProgresso ativo={!!indo} />
           <aside
             className={`flex shrink-0 flex-col border-r border-[var(--v2-linha)] bg-[var(--v2-sup)] transition-[width] duration-200 ${recolhido ? "w-16" : "w-[236px]"}`}
             aria-label="Menu principal"
@@ -230,7 +233,7 @@ export default function V2Shell({
               </div>
             </header>
             <FaixaMetas metas={metas} recolhidaInicial={faixaRecolhida} />
-            <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-6">{children}</main>
+            <main aria-busy={!!indo} className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-6 transition-opacity duration-150 ${indo ? "opacity-60" : ""}`}>{children}</main>
           </div>
         </div>
       </DialogProvider>

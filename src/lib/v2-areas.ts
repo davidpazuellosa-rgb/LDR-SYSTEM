@@ -4,7 +4,7 @@
 // Tudo em tabelas próprias, criadas sob demanda — Base e Contact não ganham coluna.
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { cached, invalidarCache } from "@/lib/mini-cache";
+import { cachedSWR, invalidarCache } from "@/lib/mini-cache";
 
 export type Area = { id: string; nome: string; metaPct: number; ordem: number; icone: string };
 export type AreaComPct = Area & { linhas: number; atualizadas: number; pct: number; situacao: "ok" | "vez" | "fila"; posicao: number };
@@ -66,7 +66,7 @@ export function situacaoDaFila<T extends { pct: number; metaPct: number }>(areas
 }
 
 export async function areasComPct(): Promise<{ areas: AreaComPct[]; janela: number }> {
-  return cached("v2:areas", 20000, async () => {
+  return cachedSWR("v2:areas", 20000, 60000, async () => {
     await ensureAreas();
     const janela = await janelaMeses();
     const desde = new Date(Date.now() - janela * 30.44 * 864e5);
