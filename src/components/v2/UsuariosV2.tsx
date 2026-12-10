@@ -15,7 +15,7 @@ const CARGO: Record<string, string> = { admin: "Administrador", ldr: "LDR", prev
 const situacao = (u: U) => (u.desativado ? "desativado" : u.pending ? "convite" : "ativo");
 const SIT = { ativo: ["Ativo", "bg-[var(--v2-verde-suave)] text-[var(--v2-verde)]"], convite: ["Convite pendente", "bg-[var(--v2-ambar-suave)] text-[var(--v2-ambar)]"], desativado: ["Desativado", "bg-[var(--v2-hover)] text-[var(--v2-mudo)]"] } as const;
 const quando = (iso: string | null) => { if (!iso) return "nunca entrou"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); if (m < 2) return "agora"; if (m < 60) return `há ${m} min`; const h = Math.round(m / 60); if (h < 24) return `há ${h} h`; const d = Math.round(h / 24); return d === 1 ? "ontem" : d < 31 ? `há ${d} dias` : `há ${Math.round(d / 30)} ${Math.round(d / 30) === 1 ? "mês" : "meses"}`; };
-const btnS = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--v2-linha)] px-3 text-[12.5px] font-medium text-[var(--v2-texto)] hover:border-[var(--v2-fraco)]";
+const btnS = "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--v2-linha)] px-3 text-[12.5px] font-medium text-[var(--v2-texto)] hover:border-[var(--v2-fraco)]";
 const campo = "h-[38px] w-full rounded-[10px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] px-3 text-[13.5px] text-[var(--v2-texto)] outline-none focus:border-[var(--v2-pri)]";
 
 export default function UsuariosV2({ meId }: { meId: string }) {
@@ -54,9 +54,9 @@ export default function UsuariosV2({ meId }: { meId: string }) {
     ) },
     { chave: "a", titulo: "", direita: true, celula: (u) => u.desativado ? <button type="button" className={btnS} onClick={() => patch(u, { action: "reativar" }, "Conta reativada.")}>Reativar</button>
       : u.pending ? <button type="button" className={btnS} onClick={() => patch(u, { action: "reinvite" }, "Convite reenviado.")}>Reenviar</button>
-      : u.id === meId ? null : <span className="inline-flex items-center gap-1">
-        <button type="button" className={btnS} onClick={() => { if (confirm(`Gerar um link para ${u.name || u.email} criar uma senha nova? A senha atual deixa de funcionar.`)) patch(u, { action: "reinvite" }, "Link para redefinir a senha enviado por e-mail."); }}>Redefinir senha</button>
-        <button type="button" onClick={() => setDesat(u)} title="Desativar" aria-label={`Desativar ${u.name || u.email}`} className="grid h-8 w-8 place-items-center rounded-lg text-[var(--v2-mudo)] hover:bg-[var(--v2-vermelho-suave)] hover:text-[var(--v2-vermelho)]"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></svg></button>
+      : <span className="inline-flex items-center gap-1">
+        <button type="button" className={btnS} onClick={() => { if (confirm(u.id === meId ? "Gerar um link para você criar uma senha nova? A senha atual deixa de funcionar (você continua logado aqui)." : `Gerar um link para ${u.name || u.email} criar uma senha nova? A senha atual deixa de funcionar.`)) patch(u, { action: "reinvite" }, "Link para redefinir a senha enviado por e-mail."); }}>Redefinir senha</button>
+        {u.id !== meId && <button type="button" onClick={() => setDesat(u)} title="Desativar" aria-label={`Desativar ${u.name || u.email}`} className="grid h-8 w-8 place-items-center rounded-lg text-[var(--v2-mudo)] hover:bg-[var(--v2-vermelho-suave)] hover:text-[var(--v2-vermelho)]"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></svg></button>}
       </span> },
   ];
   return (

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTitle } from "@/components/TitleContext";
 import { itemDoCaminho } from "@/components/v2/nav";
+import Icone from "@/components/v2/Icone";
 import { normalizar, trocarAtual, abrirNova, fechar, type EstadoAbas, type AbaV2 } from "@/components/v2/abas";
 
 const CHAVE = "v2:abas";
@@ -79,8 +80,9 @@ export default function AbasV2({ admin }: { admin: boolean }) {
         return (
           <div key={i} className={`group flex max-w-[220px] items-center gap-1 rounded-t-[10px] border border-b-0 ${on ? "-mb-px border-[var(--v2-linha)] bg-[var(--v2-sup)] text-[var(--v2-tinta)]" : "border-transparent text-[var(--v2-mudo)] hover:bg-[var(--v2-hover)]"}`}>
             <button type="button" role="tab" aria-selected={on} onClick={() => irPara(i)} onAuxClick={(ev) => { if (ev.button === 1) fecharAba(i); }} title={a.titulo}
-              className="min-w-0 truncate py-[7px] pl-3 pr-1 text-left font-medium">
-              {a.titulo}
+              className="flex min-w-0 items-center gap-1.5 py-[7px] pl-3 pr-1 text-left font-medium">
+              {(() => { const ic = itemDoCaminho(a.url.split("?")[0], admin)?.item.icone; return ic ? <span className={`shrink-0 ${on ? "text-[var(--v2-tinta)]" : "text-[var(--v2-fraco)]"}`}><Icone nome={ic} tamanho={14} /></span> : null; })()}
+              <span className="truncate">{a.titulo}</span>
             </button>
             {e.abas.length > 1 && (
               <button type="button" onClick={() => fecharAba(i)} aria-label={`Fechar aba ${a.titulo}`} title="Fechar aba"
