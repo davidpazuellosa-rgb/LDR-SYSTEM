@@ -33,7 +33,7 @@ export const authConfig = {
   // a partir da origem (https://dominio) + este caminho — ele não reaplica o basePath
   // do Next sozinho. Sem o prefixo, o login joga a pessoa em "/login" (fora do app).
   pages: { signIn: `${subcaminho}/login` },
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 }, // 7 dias (e renova enquanto a pessoa usa)
   cookies: embeddedCookies,
   providers: [], // o provider real (com banco) fica no auth.ts
   callbacks: {
@@ -69,6 +69,8 @@ export const authConfig = {
         // @ts-expect-error campos custom
         token.role = user.role;
         token.id = user.id;
+        // @ts-expect-error campos custom
+        token.pv = user.pv;
       }
       return token;
     },
@@ -78,6 +80,8 @@ export const authConfig = {
         session.user.role = token.role;
         // @ts-expect-error campos custom
         session.user.id = token.id;
+        // @ts-expect-error campos custom
+        session.user.pv = token.pv;
       }
       return session;
     },

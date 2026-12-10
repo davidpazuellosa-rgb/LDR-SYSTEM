@@ -16,6 +16,7 @@ export async function login(_prev: string | undefined, formData: FormData) {
     });
   } catch (error) {
     if (error instanceof AuthError) {
+      if ((error as { code?: string }).code === "limite") return "Muitas tentativas seguidas. Por segurança, espere 15 minutos para tentar de novo.";
       return "E-mail ou senha inválidos. Confirme se está usando um usuário cadastrado.";
     }
     // erros de redirect do Next precisam continuar subindo

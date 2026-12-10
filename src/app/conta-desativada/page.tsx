@@ -13,9 +13,9 @@ export default function ContaDesativadaPage() {
           <SasiLogo height={34} className="text-indigo-700" />
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-lg font-semibold text-slate-900">Conta desativada</h1>
+          <h1 className="text-lg font-semibold text-slate-900">Acesso encerrado</h1>
           <p className="mt-2 text-sm text-slate-500">
-            O seu acesso ao SASI LDR Hub foi encerrado. Se isso for um engano, fale com um administrador.
+            O seu acesso ao SASI LDR Hub foi encerrado: a conta foi desativada ou a senha foi alterada. Se a senha mudou, é só sair e entrar de novo. Se isso for um engano, fale com um administrador.
           </p>
           <form action={logout} className="mt-6">
             <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700">
