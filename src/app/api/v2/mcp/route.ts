@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/guard";
 import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
-import { chaveAtivaDe, chavesAtivas, gerarChave, revogar, ESCOPOS, IAS, VALIDADES, type Escopo } from "@/lib/mcp";
+import { chaveAtivaDe, chavesAtivas, gerarChave, revogar, ESCOPOS, escoposDoCargo, IAS, VALIDADES, type Escopo } from "@/lib/mcp";
 import { avisar } from "@/lib/v2-avisos";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,9 @@ export async function POST(req: Request) {
   const escopos = (Array.isArray(b?.escopos) ? b.escopos : []).filter((e: unknown): e is Escopo => ESCOPOS.some(([k]) => k === e));
   const dias = VALIDADES[String(b?.validade) as keyof typeof VALIDADES];
   if (!ia || !escopos.length || !dias) return NextResponse.json({ error: "Escolha a IA, pelo menos uma permissão e a validade." }, { status: 400 });
-  const { chave, registro } = await gerarChave(me.atorId || "", ia, [...new Set(escopos)] as Escopo[], dias);
+  const permitidos = escoposDoCargo([...new Set(escopos)] as Escopo[], me.atorCargo || "");
+  if (!permitidos.length) return NextResponse.json({ error: "Escolha pelo menos uma permissão que o seu cargo permite." }, { status: 400 });
+  const { chave, registro } = await gerarChave(me.atorId || "", ia, permitidos, dias);
   await registrarAuditoria({ ...me, acao: "mcp.chave_criada", alvoTipo: "mcp", alvoId: registro.id, alvoNome: ia, detalhes: { escopos: registro.escopos, dias } }, req);
   return NextResponse.json({ chave, registro });
 }

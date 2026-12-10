@@ -11,6 +11,8 @@ import { proximasLinhas } from "@/lib/v2-meu-dia";
 import { carregarFilaCorrecoes } from "@/lib/correcoes-fila";
 import { podePessoa } from "@/lib/permissoes-pessoa";
 import { metasSoV2DaPessoa } from "@/lib/v2-metas";
+import { FERRAMENTAS_EQUIPE } from "@/lib/mcp-equipe";
+import { isAdmin } from "@/lib/permissions";
 
 export const IAS = ["Claude", "ChatGPT", "Gemini", "Outra"] as const;
 export const ESCOPOS = [
@@ -18,8 +20,12 @@ export const ESCOPOS = [
   ["prazos", "Ver meus prazos"],
   ["linhas", "Ver minhas linhas a preencher"],
   ["correcoes", "Ver minha fila de correções"],
+  ["equipe", "Ver tudo da equipe (só administrador)"],
 ] as const;
 export type Escopo = (typeof ESCOPOS)[number][0];
+// Escopos que só o administrador pode escolher (e que valem só enquanto ele for administrador).
+export const ESCOPOS_ADMIN: Escopo[] = ["equipe"];
+export const escoposDoCargo = (escopos: Escopo[], role: string) => escopos.filter((e) => !ESCOPOS_ADMIN.includes(e) || isAdmin(role));
 export const VALIDADES = { "30": 30, "90": 90, "365": 365 } as const;
 
 let ensuring: Promise<void> | null = null;
@@ -66,7 +72,8 @@ export async function autenticar(bearer: string | null): Promise<{ chave: Chave;
   if (!l) return null;
   const u = await prisma.user.findUnique({ where: { id: l.userId }, select: { id: true, name: true, email: true, role: true } });
   if (!u || u.role === CARGO_DESATIVADO) return null;
-  return { chave: paraChave(l), user: { id: u.id, nome: u.name || u.email, role: u.role } };
+  const chave = paraChave(l);
+  return { chave: { ...chave, escopos: escoposDoCargo(chave.escopos, u.role) }, user: { id: u.id, nome: u.name || u.email, role: u.role } };
 }
 export async function marcarUso(id: string) {
   await prisma.$executeRaw`UPDATE "ChaveMcp" SET "ultimoUso" = NOW(), "usos" = "usos" + 1 WHERE "id" = ${id}`;
@@ -117,4 +124,5 @@ export const FERRAMENTAS: Ferramenta[] = [
     },
   },
 ];
-export const ferramentasDo = (escopos: Escopo[]) => FERRAMENTAS.filter((f) => escopos.includes(f.escopo));
+const DA_EQUIPE: Ferramenta[] = FERRAMENTAS_EQUIPE.map((f) => ({ ...f, escopo: "equipe" as const }));
+export const ferramentasDo = (escopos: Escopo[]) => [...FERRAMENTAS, ...DA_EQUIPE].filter((f) => escopos.includes(f.escopo));

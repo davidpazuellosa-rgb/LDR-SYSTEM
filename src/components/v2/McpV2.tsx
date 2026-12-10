@@ -11,7 +11,7 @@ import Avatar from "@/components/v2/Avatar";
 import type { Chave } from "@/lib/mcp";
 
 const IAS = ["Claude", "ChatGPT", "Gemini", "Outra"];
-const ESCOPOS: [string, string][] = [["metas", "Ver minhas metas e rendimento"], ["prazos", "Ver meus prazos"], ["linhas", "Ver minhas linhas a preencher"], ["correcoes", "Ver minha fila de correções"]];
+const ESCOPOS: [string, string][] = [["metas", "Ver minhas metas e rendimento"], ["prazos", "Ver meus prazos"], ["linhas", "Ver minhas linhas a preencher"], ["correcoes", "Ver minha fila de correções"], ["equipe", "Ver tudo da equipe (só administrador)"]];
 const dm = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "—");
 const uso = (iso: string | null) => { if (!iso) return "nunca"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 60 ? `há ${Math.max(1, m)} min` : m < 1440 ? `hoje ${new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : `há ${Math.round(m / 1440)} dias`; };
 const seg = (on: boolean) => `h-8 rounded-lg px-3 font-medium ${on ? "bg-[var(--v2-pri)] text-[var(--v2-pri-txt)]" : "text-[var(--v2-mudo)] hover:text-[var(--v2-tinta)]"}`;
@@ -38,6 +38,8 @@ export default function McpV2({ parte }: { parte: "minhas" | "equipe" }) {
     if (r?.ok) setD(await r.json());
   }, []);
   useEffect(() => { carregar(); }, [carregar]);
+  const admin = !!d?.equipe;
+  const escoposVisiveis = ESCOPOS.filter(([k]) => k !== "equipe" || admin);
   const servidor = typeof window === "undefined" ? "" : `${window.location.origin}${apiPath("/api/mcp")}`;
 
   async function gerar() {
@@ -101,14 +103,14 @@ export default function McpV2({ parte }: { parte: "minhas" | "equipe" }) {
         )}
 
         {m ? (
-          <><span className={rot}>O que a IA pode fazer</span><div className="grid gap-1.5 sm:grid-cols-2">{ESCOPOS.map(([k, t]) => <span key={k} className={`flex items-center gap-2 text-[13px] ${m.escopos.includes(k as never) ? "text-[var(--v2-texto)]" : "text-[var(--v2-fraco)] line-through"}`}>{m.escopos.includes(k as never) ? "✓" : "–"} {t}</span>)}</div></>
+          <><span className={rot}>O que a IA pode fazer</span><div className="grid gap-1.5 sm:grid-cols-2">{escoposVisiveis.map(([k, t]) => <span key={k} className={`flex items-center gap-2 text-[13px] ${m.escopos.includes(k as never) ? "text-[var(--v2-texto)]" : "text-[var(--v2-fraco)] line-through"}`}>{m.escopos.includes(k as never) ? "✓" : "–"} {t}</span>)}</div></>
         ) : (
           <>
             <span className={rot}>IA que você usa</span>
             <div role="group" aria-label="IA" className="inline-flex flex-wrap rounded-[10px] border border-[var(--v2-linha)] p-[3px]">{IAS.map((x) => <button key={x} type="button" aria-pressed={f.ia === x} onClick={() => setF({ ...f, ia: x })} className={seg(f.ia === x)}>{x}</button>)}</div>
             <span className={rot}>O que a IA pode fazer</span>
             <div className="grid gap-1.5 sm:grid-cols-2">
-              {ESCOPOS.map(([k, t]) => <label key={k} className="flex cursor-pointer items-center gap-2 text-[13px] text-[var(--v2-texto)]"><input type="checkbox" checked={f.escopos.includes(k)} onChange={(e) => setF({ ...f, escopos: e.target.checked ? [...f.escopos, k] : f.escopos.filter((x) => x !== k) })} />{t}</label>)}
+              {escoposVisiveis.map(([k, t]) => <label key={k} className="flex cursor-pointer items-center gap-2 text-[13px] text-[var(--v2-texto)]"><input type="checkbox" checked={f.escopos.includes(k)} onChange={(e) => setF({ ...f, escopos: e.target.checked ? [...f.escopos, k] : f.escopos.filter((x) => x !== k) })} />{t}</label>)}
               <label className="flex items-center gap-2 text-[13px] text-[var(--v2-fraco)]" title="Chega numa próxima etapa"><input type="checkbox" disabled />Preencher e corrigir linhas por mim <span className="rounded-full bg-[var(--v2-ambar-suave)] px-2 text-[10.5px] font-semibold text-[var(--v2-ambar)]">em breve</span></label>
             </div>
             <span className={rot}>Validade da chave</span>
@@ -122,7 +124,7 @@ export default function McpV2({ parte }: { parte: "minhas" | "equipe" }) {
           <ul className="mt-1.5 grid gap-1 text-[var(--v2-mudo)]"><li>“Quais são meus prazos desta semana? Coloque na minha agenda.”</li><li>“Quanto falta para minha meta de hoje?”</li><li>“Quais linhas da minha carteira estão sem e-mail?”</li></ul>
         </div>
       </section>
-      <p className="mt-2.5 text-xs text-[var(--v2-fraco)]">A IA só vê o que é seu e o que as suas permissões deixam. Cada uso fica na auditoria, e o administrador pode desconectar.</p>
+      <p className="mt-2.5 text-xs text-[var(--v2-fraco)]">A IA só vê o que as suas permissões deixam: os seus dados e, para o administrador, os da equipe se ele marcar “Ver tudo da equipe”. Cada uso fica na auditoria, e o administrador pode desconectar.</p>
     </>
   );
 }

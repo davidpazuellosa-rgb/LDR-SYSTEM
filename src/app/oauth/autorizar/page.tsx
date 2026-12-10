@@ -1,4 +1,6 @@
 import { auth } from "@/auth";
+import { currentRole } from "@/lib/current-role";
+import { isAdmin } from "@/lib/permissions";
 import { cliente } from "@/lib/mcp-oauth";
 import AutorizarIa from "@/app/oauth/autorizar/AutorizarIa";
 
@@ -20,7 +22,7 @@ export default async function AutorizarPagina({ searchParams }: { searchParams: 
         {erro || !cli ? (
           <><h1 className="mb-2 text-[18px] font-semibold text-[#0d2149]">Não foi possível conectar</h1><p className="text-[#64748b]">{erro}</p></>
         ) : (
-          <AutorizarIa ia={cli.nome} pessoa={session?.user?.name || session?.user?.email || ""} pedido={{ client_id: cli.id, redirect_uri: sp.redirect_uri!, code_challenge: sp.code_challenge!, state: sp.state || "", scope: sp.scope || "" }} />
+          <AutorizarIa ia={cli.nome} admin={isAdmin(await currentRole(session))} pessoa={session?.user?.name || session?.user?.email || ""} pedido={{ client_id: cli.id, redirect_uri: sp.redirect_uri!, code_challenge: sp.code_challenge!, state: sp.state || "", scope: sp.scope || "" }} />
         )}
       </div>
     </main>
