@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/guard";
+import { requireAdmin } from "@/lib/guard";
 import { testHubspotConnection } from "@/lib/hubspot";
 
 // Verifica a conexão com o HubSpot (read-only). Não envia nem lê dados do CRM.
 export async function GET() {
-  const { deny } = await requireUser();
+  const { deny } = await requireAdmin();
   if (deny) return deny;
 
   const result = await testHubspotConnection();

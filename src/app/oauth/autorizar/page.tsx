@@ -6,6 +6,9 @@ import AutorizarIa from "@/app/oauth/autorizar/AutorizarIa";
 
 export const dynamic = "force-dynamic";
 
+// Sites de IA que conhecemos. Qualquer outro volta com um aviso forte na tela.
+const DOMINIOS_CONHECIDOS = ["claude.ai", "claude.com", "anthropic.com", "chatgpt.com", "openai.com", "localhost"];
+
 // Tela que a IA abre para pedir acesso ao LDR Hub (OAuth). Exige login (o middleware leva ao login e
 // o login devolve para cá). Confere o conector e o endereço de retorno antes de mostrar a escolha.
 export default async function AutorizarPagina({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -22,7 +25,7 @@ export default async function AutorizarPagina({ searchParams }: { searchParams: 
         {erro || !cli ? (
           <><h1 className="mb-2 text-[18px] font-semibold text-[#0d2149]">Não foi possível conectar</h1><p className="text-[#64748b]">{erro}</p></>
         ) : (
-          <AutorizarIa ia={cli.nome} admin={isAdmin(await currentRole(session))} pessoa={session?.user?.name || session?.user?.email || ""} pedido={{ client_id: cli.id, redirect_uri: sp.redirect_uri!, code_challenge: sp.code_challenge!, state: sp.state || "", scope: sp.scope || "" }} />
+          <AutorizarIa retorno={new URL(sp.redirect_uri!).hostname} conhecido={DOMINIOS_CONHECIDOS.some((d) => new URL(sp.redirect_uri!).hostname === d || new URL(sp.redirect_uri!).hostname.endsWith("." + d))} ia={cli.nome} admin={isAdmin(await currentRole(session))} pessoa={session?.user?.name || session?.user?.email || ""} pedido={{ client_id: cli.id, redirect_uri: sp.redirect_uri!, code_challenge: sp.code_challenge!, state: sp.state || "", scope: sp.scope || "" }} />
         )}
       </div>
     </main>

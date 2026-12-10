@@ -19,7 +19,7 @@ export async function responder(m: Rpc, ferramentas: FerramentaMcp[], aoUsar?: (
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "LDR Hub", version: "1.0.0" },
-        instructions: "Ferramentas do LDR Hub (SASI): os dados da própria pessoa (metas, prazos, linhas a preencher, correções) e, para administradores, a equipe toda. As ferramentas que gravam (criar_prazo, concluir_prazo, criar_meta) só gravam com confirmar=true, depois que a pessoa aprovar a prévia. Datas em AAAA-MM-DD.",
+        instructions: "Ferramentas do LDR Hub (SASI): os dados da própria pessoa (metas, prazos, linhas a preencher, correções) e, para administradores, a equipe toda. As ferramentas que gravam (criar_prazo, concluir_prazo, criar_meta) só gravam com o código de confirmação que a prévia devolve, depois que a pessoa aprovar a prévia. Datas em AAAA-MM-DD.",
       });
     }
     case "notifications/initialized":

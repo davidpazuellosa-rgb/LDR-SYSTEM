@@ -5,12 +5,13 @@ import { buildRankings, type ParamsRanking } from "@/lib/ranking";
 import { ranquear } from "@/lib/ranking-calc";
 import { filtrarColunas } from "@/lib/export-cols";
 import { registrarAuditoria, atorDaSessao } from "@/lib/auditoria-geral";
+import { neutralizarFormula } from "@/lib/csv-seguro";
 
 export const dynamic = "force-dynamic";
 
 // CSV com ";" (Excel pt-BR) e BOM para os acentos.
 function cell(v: string | number) {
-  const s = String(v ?? "");
+  const s = neutralizarFormula(String(v ?? ""));
   return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 const toCsv = (rows: (string | number)[][]) => "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");

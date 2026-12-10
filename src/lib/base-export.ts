@@ -3,6 +3,7 @@
 
 import type { ResolvedCol } from "@/lib/base-columns";
 import { STATUS_META } from "@/lib/status";
+import { neutralizarFormula } from "@/lib/csv-seguro";
 
 // Coluna extra que não existe na grade: na tela a situação do telefone é a
 // cor/filtro da célula. Vai sempre no fim, depois das colunas de verdade.
@@ -15,7 +16,7 @@ export type ExportRow = {
 
 // Escapa um campo CSV. Aspas, quebra de linha, "," e ";" obrigam a citar.
 export function csvCell(v: unknown) {
-  const s = v == null ? "" : String(v);
+  const s = neutralizarFormula(v == null ? "" : String(v));
   return /["\r\n,;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
