@@ -11,7 +11,7 @@ import Avatar from "@/components/v2/Avatar";
 import type { Chave } from "@/lib/mcp";
 
 const IAS = ["Claude", "ChatGPT", "Gemini", "Outra"];
-const ESCOPOS: [string, string][] = [["metas", "Ver minhas metas e rendimento"], ["prazos", "Ver meus prazos"], ["linhas", "Ver minhas linhas a preencher"], ["correcoes", "Ver minha fila de correções"], ["equipe", "Ver tudo da equipe (só administrador)"]];
+const ESCOPOS: [string, string][] = [["metas", "Ver minhas metas e rendimento"], ["prazos", "Ver meus prazos"], ["linhas", "Ver minhas linhas a preencher"], ["correcoes", "Ver minha fila de correções"], ["equipe", "Ver tudo da equipe (só administrador)"], ["escrita", "Criar metas e prazos pela IA (só administrador)"]];
 const dm = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "—");
 const uso = (iso: string | null) => { if (!iso) return "nunca"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 60 ? `há ${Math.max(1, m)} min` : m < 1440 ? `hoje ${new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : `há ${Math.round(m / 1440)} dias`; };
 const seg = (on: boolean) => `h-8 rounded-lg px-3 font-medium ${on ? "bg-[var(--v2-pri)] text-[var(--v2-pri-txt)]" : "text-[var(--v2-mudo)] hover:text-[var(--v2-tinta)]"}`;
@@ -39,7 +39,7 @@ export default function McpV2({ parte }: { parte: "minhas" | "equipe" }) {
   }, []);
   useEffect(() => { carregar(); }, [carregar]);
   const admin = !!d?.equipe;
-  const escoposVisiveis = ESCOPOS.filter(([k]) => k !== "equipe" || admin);
+  const escoposVisiveis = ESCOPOS.filter(([k]) => !["equipe", "escrita"].includes(k) || admin);
   const servidor = typeof window === "undefined" ? "" : `${window.location.origin}${apiPath("/api/mcp")}`;
 
   async function gerar() {
@@ -67,7 +67,7 @@ export default function McpV2({ parte }: { parte: "minhas" | "equipe" }) {
     const colunas: ColunaV2<Chave & { nome: string }>[] = [
       { chave: "p", titulo: "Pessoa", celula: (c) => <span className="flex items-center gap-2.5"><Avatar a={{ userId: c.userId, nome: c.nome }} tamanho={28} /><b className="font-semibold text-[var(--v2-tinta)]">{c.nome}</b></span> },
       { chave: "ia", titulo: "IA", celula: (c) => c.ia },
-      { chave: "pode", titulo: "Pode", celula: (c) => <span className="inline-flex gap-1"><span className="rounded-full bg-[var(--v2-hover)] px-2 py-0.5 text-[11px] font-semibold text-[var(--v2-mudo)]">só ver</span><span className="rounded-full bg-[var(--v2-hover)] px-2 py-0.5 text-[11px] font-semibold text-[var(--v2-mudo)]">{c.escopos.length} de {ESCOPOS.length}</span></span> },
+      { chave: "pode", titulo: "Pode", celula: (c) => <span className="inline-flex gap-1"><span className="rounded-full bg-[var(--v2-hover)] px-2 py-0.5 text-[11px] font-semibold text-[var(--v2-mudo)]">{c.escopos.includes("escrita" as never) ? "ver e criar" : "só ver"}</span><span className="rounded-full bg-[var(--v2-hover)] px-2 py-0.5 text-[11px] font-semibold text-[var(--v2-mudo)]">{c.escopos.length} de {admin ? ESCOPOS.length : ESCOPOS.length - 2}</span></span> },
       { chave: "u", titulo: "Último uso", celula: (c) => <span className="text-[var(--v2-mudo)]">{uso(c.ultimoUso)}{c.usos ? ` · ${c.usos} usos` : ""}</span> },
       { chave: "e", titulo: "Expira", celula: (c) => dm(c.expiraEm) },
       { chave: "a", titulo: "", direita: true, celula: (c) => <button type="button" onClick={() => revogarChave(c.id, false)} className="inline-flex h-8 items-center rounded-lg border border-[var(--v2-linha)] px-3 text-[12.5px] font-medium text-[var(--v2-vermelho)] hover:bg-[var(--v2-vermelho-suave)]">Revogar</button> },

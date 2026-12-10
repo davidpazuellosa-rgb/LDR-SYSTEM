@@ -4,13 +4,13 @@
 import { useState } from "react";
 import { apiPath } from "@/lib/path";
 
-const ESCOPOS: [string, string][] = [["metas", "Ver minhas metas e rendimento"], ["prazos", "Ver meus prazos"], ["linhas", "Ver minhas linhas a preencher"], ["correcoes", "Ver minha fila de correções"], ["equipe", "Ver tudo da equipe (só administrador)"]];
+const ESCOPOS: [string, string][] = [["metas", "Ver minhas metas e rendimento"], ["prazos", "Ver meus prazos"], ["linhas", "Ver minhas linhas a preencher"], ["correcoes", "Ver minha fila de correções"], ["equipe", "Ver tudo da equipe (só administrador)"], ["escrita", "Criar metas e prazos pela IA (só administrador)"]];
 type Pedido = { client_id: string; redirect_uri: string; code_challenge: string; state: string; scope: string };
 
 export default function AutorizarIa({ ia, pessoa, pedido, admin }: { ia: string; pessoa: string; pedido: Pedido; admin: boolean }) {
-  const ESC = ESCOPOS.filter(([k]) => k !== "equipe" || admin);
+  const ESC = ESCOPOS.filter(([k]) => !["equipe", "escrita"].includes(k) || admin);
   const pedidos = pedido.scope.split(/\s+/).filter((s) => ESC.some(([k]) => k === s));
-  const [escopos, setEscopos] = useState<string[]>(pedidos.length ? pedidos : ESC.map(([k]) => k));
+  const [escopos, setEscopos] = useState<string[]>(pedidos.length ? pedidos : ESC.filter(([k]) => k !== "escrita").map(([k]) => k));
   const [validade, setValidade] = useState("90");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
@@ -34,7 +34,7 @@ export default function AutorizarIa({ ia, pessoa, pedido, admin }: { ia: string;
         <span className="grid h-10 w-10 place-items-center rounded-[12px] bg-[#e8edf8] text-[#0d2149]"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5" /></svg></span>
         <div><h1 className="text-[18px] font-semibold text-[#0d2149]">Conectar {ia} ao LDR Hub</h1>{pessoa && <p className="text-[12.5px] text-[#64748b]">Entrando como {pessoa}</p>}</div>
       </div>
-      <p className="mb-3 text-[#64748b]">{admin ? "A IA não muda nada. Com “Ver tudo da equipe”, ela também enxerga os dados de todo mundo." : "A IA vai ver só as suas informações, sem mudar nada."} Escolha o que ela pode ver:</p>
+      <p className="mb-3 text-[#64748b]">{admin ? "Sem “Criar metas e prazos”, a IA não muda nada. Com “Ver tudo da equipe”, ela enxerga os dados de todo mundo. Com “Criar metas e prazos”, ela cria, mas só depois da sua confirmação." : "A IA vai ver só as suas informações, sem mudar nada."} Escolha o que ela pode ver:</p>
       <div className="grid gap-2">
         {ESC.map(([k, t]) => <label key={k} className="flex cursor-pointer items-center gap-2.5 rounded-[10px] border border-[#e9edf3] px-3 py-2.5"><input type="checkbox" checked={escopos.includes(k)} onChange={(e) => setEscopos(e.target.checked ? [...escopos, k] : escopos.filter((x) => x !== k))} />{t}</label>)}
       </div>

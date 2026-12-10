@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   if (!dentroDoLimite(acesso.chave.id)) return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32002, message: "Muitas chamadas seguidas. Espere um minuto." } }, { status: 429 });
   const corpo = await req.json().catch(() => null);
   if (!corpo) return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }, { status: 400 });
-  const ferramentas = ferramentasDo(acesso.chave.escopos).map((f) => ({ ...f, rodar: () => f.rodar(acesso.user) }));
+  const ferramentas = ferramentasDo(acesso.chave.escopos).map((f) => ({ ...f, rodar: (args: Record<string, unknown>) => f.rodar(acesso.user, args) }));
   const aoUsar = async (nome: string, ok: boolean) => {
     await marcarUso(acesso.chave.id);
     await registrarAuditoria({ acao: "mcp.uso", atorId: acesso.user.id, atorNome: acesso.user.nome, atorCargo: acesso.user.role, alvoTipo: "mcp", alvoId: acesso.chave.id, alvoNome: nome, detalhes: { ia: acesso.chave.ia, ok } }, req);

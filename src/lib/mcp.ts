@@ -12,6 +12,7 @@ import { carregarFilaCorrecoes } from "@/lib/correcoes-fila";
 import { podePessoa } from "@/lib/permissoes-pessoa";
 import { metasSoV2DaPessoa } from "@/lib/v2-metas";
 import { FERRAMENTAS_EQUIPE } from "@/lib/mcp-equipe";
+import { FERRAMENTAS_ESCRITA } from "@/lib/mcp-escrita";
 import { isAdmin } from "@/lib/permissions";
 
 export const IAS = ["Claude", "ChatGPT", "Gemini", "Outra"] as const;
@@ -21,10 +22,11 @@ export const ESCOPOS = [
   ["linhas", "Ver minhas linhas a preencher"],
   ["correcoes", "Ver minha fila de correções"],
   ["equipe", "Ver tudo da equipe (só administrador)"],
+  ["escrita", "Criar metas e prazos pela IA (só administrador)"],
 ] as const;
 export type Escopo = (typeof ESCOPOS)[number][0];
 // Escopos que só o administrador pode escolher (e que valem só enquanto ele for administrador).
-export const ESCOPOS_ADMIN: Escopo[] = ["equipe"];
+export const ESCOPOS_ADMIN: Escopo[] = ["equipe", "escrita"];
 export const escoposDoCargo = (escopos: Escopo[], role: string) => escopos.filter((e) => !ESCOPOS_ADMIN.includes(e) || isAdmin(role));
 export const VALIDADES = { "30": 30, "90": 90, "365": 365 } as const;
 
@@ -81,7 +83,7 @@ export async function marcarUso(id: string) {
 
 // ---------- Ferramentas (só leitura, dados da própria pessoa) ----------
 type Pessoa = { id: string; nome: string; role: string };
-export type Ferramenta = { name: string; title: string; description: string; escopo: Escopo; inputSchema: Record<string, unknown>; rodar: (p: Pessoa) => Promise<unknown> };
+export type Ferramenta = { name: string; title: string; description: string; escopo: Escopo; inputSchema: Record<string, unknown>; rodar: (p: Pessoa, args: Record<string, unknown>) => Promise<unknown>; escrita?: boolean };
 const semEntrada = { type: "object", properties: {}, additionalProperties: false };
 
 export const FERRAMENTAS: Ferramenta[] = [
@@ -125,4 +127,5 @@ export const FERRAMENTAS: Ferramenta[] = [
   },
 ];
 const DA_EQUIPE: Ferramenta[] = FERRAMENTAS_EQUIPE.map((f) => ({ ...f, escopo: "equipe" as const }));
-export const ferramentasDo = (escopos: Escopo[]) => [...FERRAMENTAS, ...DA_EQUIPE].filter((f) => escopos.includes(f.escopo));
+const DE_ESCRITA: Ferramenta[] = FERRAMENTAS_ESCRITA.map((f) => ({ ...f, escopo: "escrita" as const, escrita: true }));
+export const ferramentasDo = (escopos: Escopo[]) => [...FERRAMENTAS, ...DA_EQUIPE, ...DE_ESCRITA].filter((f) => escopos.includes(f.escopo));
