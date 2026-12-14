@@ -124,8 +124,9 @@ export function regiaoDoNomeDaBase(nomeBase: string): Regiao | null {
 // Linha que aparece quando a planilha é aberta numa região: as dela e as sem região. A V1 abre a
 // planilha pelo card (?regiao=); a V2 usa a região do nome. Sem região no nome, aparece tudo.
 export function linhaDaRegiao(regiaoDoContato: string | null | undefined, regiaoAberta: string | null | undefined): boolean {
-  const r = (regiaoDoContato || "").trim();
-  return !regiaoAberta || !r || r === regiaoAberta;
+  // Só esconde linha com região DE VERDADE diferente (lixo como "-" ou um e-mail no campo não some).
+  const r = regiaoCanonica(regiaoDoContato || "");
+  return !regiaoAberta || !r || r === (regiaoCanonica(regiaoAberta) ?? regiaoAberta);
 }
 
 // REGRA ÚNICA da região de um contato, usada em TODOS os cards, filtros e exportações:

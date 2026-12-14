@@ -54,4 +54,6 @@ test("planilha aberta numa região não mostra linhas de outra", async () => {
   assert.equal(r, "Centro-Oeste");
   assert.deepEqual(["Centro-Oeste", "Norte", "", null].map((x) => linhaDaRegiao(x, r)), [true, false, true, true]);
   assert.equal(linhaDaRegiao("Norte", regiaoDoNomeDaBase("Planilha avulsa")), true);
+  assert.equal(linhaDaRegiao("-", r), true); // lixo no campo Região não esconde a linha
+  assert.equal(linhaDaRegiao("x@y.com", r), true);
 });

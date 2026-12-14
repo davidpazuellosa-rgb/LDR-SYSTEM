@@ -5,7 +5,7 @@ import { auth } from "@/auth";
 import { currentRole } from "@/lib/current-role";
 import { isAdmin } from "@/lib/permissions";
 import { podePessoa } from "@/lib/permissoes-pessoa";
-import { tipoOrgao } from "@/lib/completude";
+import { tipoOrgao, regiaoDoNomeDaBase, linhaDaRegiao } from "@/lib/completude";
 import PageHeader from "@/components/PageHeader";
 import ContactsTable from "@/components/ContactsTable";
 import { ensureContactCustomTable, parseCustomCols } from "@/lib/custom-columns";
@@ -25,7 +25,7 @@ export default async function BaseDetailPage({
   searchParams: Promise<{ regiao?: string }>;
 }) {
   const { id } = await params;
-  const { regiao } = await searchParams;
+  const { regiao: pedida } = await searchParams;
   const session = await auth();
   const role = await currentRole(session);
   const uid = (session?.user as { id?: string } | undefined)?.id;
@@ -34,6 +34,11 @@ export default async function BaseDetailPage({
   // "ordem" é escrita pela ordenação compartilhada (Classificar A→Z/Z→A no cabeçalho).
   // Linhas nunca ordenadas (ordem null) caem no fim, na ordem de criação.
   await ensureContactOrdemColuna();
+  // MESMA regra da V2 (espelho): vale a região do card (?regiao=) ou, sem ela, a do nome da planilha.
+  // Linha sem região também aparece. Planilha sem região no nome mostra tudo.
+  const alvo = await prisma.base.findUnique({ where: { id }, select: { name: true } });
+  if (!alvo) notFound();
+  const regiao = pedida ?? regiaoDoNomeDaBase(alvo.name);
   // Planilha vazia abre com linhas em branco em vez de "Nenhum contato" (uma vez só
   // por base — ver headers.__semeada__). Antes do findUnique pra já vir com elas.
   await garantirLinhasIniciais(id, {
@@ -52,11 +57,7 @@ export default async function BaseDetailPage({
 
   if (!base) notFound();
 
-  // Quando vem de um card de região, mostra só as prefeituras daquela região.
-  const norm = (r: string | null) => (r && r.trim()) || "Sem região";
-  // Linha SEM região (criada por "inserir linha" ou fora de um card) também aparece:
-  // antes ela sumia ao recarregar pela visão de uma região.
-  const rows = regiao ? base.contacts.filter((c) => !c.regiao?.trim() || norm(c.regiao) === regiao) : base.contacts;
+  const rows = base.contacts.filter((c) => linhaDaRegiao(c.regiao, regiao));
 
   const contacts = rows.map(({ createdAt, updatedAt, formats, deletedAt, ordem, ...contact }) => {
     void formats;
