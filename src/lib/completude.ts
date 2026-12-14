@@ -121,6 +121,13 @@ export function regiaoDoNomeDaBase(nomeBase: string): Regiao | null {
   return regiaoCanonica(nomeBase.split(" - ")[1] || "");
 }
 
+// Linha que aparece quando a planilha é aberta numa região: as dela e as sem região. A V1 abre a
+// planilha pelo card (?regiao=); a V2 usa a região do nome. Sem região no nome, aparece tudo.
+export function linhaDaRegiao(regiaoDoContato: string | null | undefined, regiaoAberta: string | null | undefined): boolean {
+  const r = (regiaoDoContato || "").trim();
+  return !regiaoAberta || !r || r === regiaoAberta;
+}
+
 // REGRA ÚNICA da região de um contato, usada em TODOS os cards, filtros e exportações:
 // vale a do próprio contato; se ele não tem (planilhas que nascem sem colunas padrão —
 // os dados ficam em colunas personalizadas), vale a da planilha pelo nome; senão

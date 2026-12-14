@@ -47,3 +47,11 @@ test("planilha: mesclas só desenham quando juntas na ordem da tela", async () =
   assert.equal(desenharMesclas(m, ["a", "c", "b"], ["x", "y"]).ancora.size, 0); // separadas pela ordem
   assert.equal(desenharMesclas(m, ["a"], ["x", "y"]).ancora.size, 0); // uma linha fora da página
 });
+
+test("planilha aberta numa região não mostra linhas de outra", async () => {
+  const { linhaDaRegiao, regiaoDoNomeDaBase } = await import("../src/lib/completude");
+  const r = regiaoDoNomeDaBase("Secretaria X - Centro-Oeste");
+  assert.equal(r, "Centro-Oeste");
+  assert.deepEqual(["Centro-Oeste", "Norte", "", null].map((x) => linhaDaRegiao(x, r)), [true, false, true, true]);
+  assert.equal(linhaDaRegiao("Norte", regiaoDoNomeDaBase("Planilha avulsa")), true);
+});

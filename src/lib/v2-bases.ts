@@ -3,7 +3,7 @@
 // quem está nela agora e a última edição. Agrupadas por órgão.
 import { prisma } from "@/lib/prisma";
 import { cachedSWR } from "@/lib/mini-cache";
-import { isCompleteVisivel, customsCompletos, isRowVazia, tipoOrgao, regiaoDoNomeDaBase, type ReqRow } from "@/lib/completude";
+import { isCompleteVisivel, customsCompletos, isRowVazia, tipoOrgao, regiaoDoNomeDaBase, linhaDaRegiao, type ReqRow } from "@/lib/completude";
 import { parseCustomCols, ensureContactCustomTable } from "@/lib/custom-columns";
 import { parseHiddenCols } from "@/lib/base-columns";
 import { peersOf } from "@/lib/realtime-hub";
@@ -14,7 +14,7 @@ export type PlanilhaV2 = {
   linhas: number; completas: number; atualizadas: number; editadaEm: string | null; agora: { id: string; nome: string }[];
 };
 
-type Linha = ReqRow & { id: string; baseId: string; updatedAt: Date };
+type Linha = ReqRow & { id: string; baseId: string; updatedAt: Date; regiao: string | null };
 
 export async function planilhasV2(): Promise<{ planilhas: PlanilhaV2[]; janela: number }> {
   const dados = await cachedSWR("v2:bases", 15000, 60000, async () => {
@@ -25,7 +25,7 @@ export async function planilhasV2(): Promise<{ planilhas: PlanilhaV2[]; janela: 
       prisma.base.findMany({ select: { id: true, name: true, headers: true } }),
       prisma.contact.findMany({
         where: { deletedAt: null },
-        select: { id: true, baseId: true, updatedAt: true, cidade: true, estado: true, telefonePrefeitura: true, emailInstitucional: true, nomePrefeito: true, whatsapp: true, siteOficial: true },
+        select: { id: true, baseId: true, updatedAt: true, cidade: true, estado: true, regiao: true, telefonePrefeitura: true, emailInstitucional: true, nomePrefeito: true, whatsapp: true, siteOficial: true },
       }) as Promise<Linha[]>,
       prisma.$queryRaw<{ contactId: string }[]>`SELECT "contactId" FROM "LinhaRevisada" WHERE "revisadoEm" >= ${desde}`,
       prisma.$queryRaw<{ baseId: string; areaId: string }[]>`SELECT "baseId","areaId" FROM "BaseArea"`,
@@ -41,12 +41,13 @@ export async function planilhasV2(): Promise<{ planilhas: PlanilhaV2[]; janela: 
         custom.set(r.contactId, m);
       }
     }
+    const regiaoDe = new Map(bases.map((b) => [b.id, regiaoDoNomeDaBase(b.name)]));
     const rev = new Set(revisadas.map((r) => r.contactId));
     const areaDe = new Map(areas.map((a) => [a.baseId, a.areaId]));
     const agg = new Map(bases.map((b) => [b.id, { linhas: 0, completas: 0, atualizadas: 0, editada: 0 }]));
     for (const c of linhas) {
       const a = agg.get(c.baseId);
-      if (!a) continue;
+      if (!a || !linhaDaRegiao(c.regiao, regiaoDe.get(c.baseId))) continue; // conta o que a tela mostra
       if (isRowVazia(c as unknown as Record<string, unknown>, custom.get(c.id))) continue;
       a.linhas++;
       if (isCompleteVisivel(c, ocultas.get(c.baseId) ?? []) && customsCompletos(chaves.get(c.baseId) ?? [], custom.get(c.id))) a.completas++;

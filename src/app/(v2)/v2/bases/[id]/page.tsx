@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { currentRole } from "@/lib/current-role";
 import { isAdmin } from "@/lib/permissions";
 import { podePessoa } from "@/lib/permissoes-pessoa";
-import { tipoOrgao, regiaoDoNomeDaBase } from "@/lib/completude";
+import { tipoOrgao, regiaoDoNomeDaBase, linhaDaRegiao } from "@/lib/completude";
 import { ensureContactCustomTable, parseCustomCols } from "@/lib/custom-columns";
 import { validacaoAtiva } from "@/lib/validacao";
 import { parseColOrder, parseHeaderLabels, parseHiddenCols, parseDeletedCols } from "@/lib/base-columns";
@@ -21,13 +21,18 @@ export const dynamic = "force-dynamic";
 // Planilha na V2 (tela da maquete). Mesmos dados e APIs da V1; a tela é toda nova.
 export default async function PlanilhaV2Pagina({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ regiao?: string }> }) {
   const { id } = await params;
-  const { regiao } = await searchParams;
+  const { regiao: pedida } = await searchParams;
   const session = await auth();
   const papel = (await currentRole(session)) || "ldr";
   if (papel === "prevendedor") redirect("/v2");
   const me = { id: (session?.user as { id?: string } | undefined)?.id || "", nome: session?.user?.name || session?.user?.email || "Usuário" };
 
   await ensureContactOrdemColuna();
+  // Sem ?regiao=, vale a região do nome da planilha (como a V1, que sempre abre filtrada pelo card):
+  // há planilha "- Centro-Oeste" guardando também linhas do Norte, que não podem aparecer nela.
+  const alvo = await prisma.base.findUnique({ where: { id }, select: { name: true } });
+  if (!alvo) notFound();
+  const regiao = pedida ?? regiaoDoNomeDaBase(alvo.name);
   await garantirLinhasIniciais(id, { regiao: regiao ?? null, createdById: me.id || null });
   const base = await prisma.base.findUnique({
     where: { id },
@@ -35,8 +40,7 @@ export default async function PlanilhaV2Pagina({ params, searchParams }: { param
   });
   if (!base) notFound();
 
-  const norm = (r: string | null) => (r && r.trim()) || "Sem região";
-  const rows = regiao ? base.contacts.filter((c) => !c.regiao?.trim() || norm(c.regiao) === regiao) : base.contacts;
+  const rows = base.contacts.filter((c) => linhaDaRegiao(c.regiao, regiao));
   const headers = ((base.headers as Record<string, unknown> | null) || {}) as Record<string, unknown>;
 
   await ensureContactCustomTable();
@@ -61,7 +65,7 @@ export default async function PlanilhaV2Pagina({ params, searchParams }: { param
         baseId={base.id}
         nome={regiaoDoNomeDaBase(base.name) ? `${orgao} · ${regiaoDoNomeDaBase(base.name)}` : base.name}
         orgao={orgao}
-        regiao={regiao ?? null}
+        regiao={regiao}
         me={me}
         linhasIniciais={linhas}
         customIniciais={custom}
