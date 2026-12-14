@@ -4,7 +4,7 @@
 // colunas, exibição, filtro de escrita, só incompletas, visões, edição em massa, busca, quem está
 // aqui, histórico, importar/exportar), a grade (Cidade, UF, Contato e as colunas, com cabeçalho que
 // ordena) e, colada no rodapé, as páginas por UF e a legenda. Usa as mesmas APIs da V1.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiPath } from "@/lib/path";
 import { useToast } from "@/components/Toast";
 import { useTitle } from "@/components/TitleContext";
@@ -154,7 +154,19 @@ export default function PlanilhaV2(p: Props) {
   const completa = useCallback((l: Linha) => exigidas.every((k) => valorConta(val(l, k))), [exigidas, val]);
   const vazia = useCallback((l: Linha) => linhaVazia(l, custom), [custom]);
 
-  const vis = useMemo(() => filtrar(linhas, custom, { pagina, q, inc, escrita, chaves: chavesTexto, completa }), [linhas, custom, pagina, q, inc, escrita, chavesTexto, completa]);
+  // Linhas visíveis CONGELADAS enquanto se edita (como na V1): editar, completar ou limpar uma célula
+  // (sua ou de um colega) não tira nem põe linha na tela. A lista só muda ao trocar página/filtro/busca
+  // ou quando entram, saem ou mudam de ordem as linhas. Antes, uma linha que sumia do filtro deslocava
+  // todas as de baixo e a pessoa passava a digitar/apagar na cidade vizinha.
+  const atual = useRef({ linhas, custom, completa });
+  atual.current = { linhas, custom, completa };
+  const chaveLinhas = useMemo(() => linhas.map((l) => l.id).join("|"), [linhas]);
+  const idsVis = useMemo(
+    () => filtrar(atual.current.linhas, atual.current.custom, { pagina, q, inc, escrita, chaves: chavesTexto, completa: atual.current.completa }).map((l) => l.id),
+    [chaveLinhas, pagina, q, inc, escrita, chavesTexto], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const porId = useMemo(() => new Map(linhas.map((l) => [l.id, l])), [linhas]);
+  const vis = useMemo(() => idsVis.map((id) => porId.get(id)).filter((l): l is Linha => !!l), [idsVis, porId]);
   const rodape = useMemo(() => paginasDoRodape(linhas, custom, abas, paginas, vazia), [linhas, custom, abas, paginas, vazia]);
   const daPagina = useMemo(() => (pagina ? linhas.filter((l) => paginaDe(l, custom) === pagina) : linhas).filter((l) => !vazia(l)), [linhas, custom, pagina, vazia]);
   const feitas = daPagina.filter(completa).length;
@@ -189,6 +201,22 @@ export default function PlanilhaV2(p: Props) {
   const rt = useRealtimeSheet(p.baseId, p.me, aoEditarRemoto, aoReordenarRemoto, aoLinhasRemotas, aoLayoutRemoto);
 
   // ----- linha ativa: avisa o painel de notas -----
+  // A seleção segue a CIDADE, não a posição: se a lista muda (colega classificou, linha entrou ou saiu),
+  // o cursor vai junto com a linha; se a linha saiu da tela, a seleção (e a edição aberta) é cancelada.
+  const visAntes = useRef(vis);
+  useLayoutEffect(() => {
+    const antes = visAntes.current;
+    visAntes.current = vis;
+    if (antes === vis || (antes.length === vis.length && antes.every((l, i) => l.id === vis[i].id))) return;
+    const pos = new Map(vis.map((l, i) => [l.id, i]));
+    const nova = (r: number) => (antes[r] ? pos.get(antes[r].id) : undefined);
+    if (cur) {
+      const r = nova(cur.r);
+      if (r === undefined) { setCur(null); setExt(null); mudarEdit(null); return; }
+      if (r !== cur.r) setCur({ r, c: cur.c });
+    }
+    if (ext) { const r = nova(ext.r); setExt(r === undefined ? null : { r, c: ext.c }); }
+  }, [vis]); // eslint-disable-line react-hooks/exhaustive-deps
   const ativa = cur ? vis[cur.r] : undefined;
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("planilha:linha-ativa", { detail: { baseId: p.baseId, contactId: ativa?.id ?? null, cidade: ativa ? String(ativa.cidade || "") : "" } }));
@@ -393,6 +421,9 @@ export default function PlanilhaV2(p: Props) {
     const k = chavesGrade[cur.c], v = atual.valor;
     mudarEdit(null);
     grade.current?.focus();
+    // Move antes de esperar o servidor: o destino sai da tela de AGORA, não de uma lista que pode ter mudado.
+    if (mover === "baixo") irPara(cur.r + 1, cur.c);
+    if (mover === "direita") irPara(cur.r, cur.c + 1);
     if (salvar) {
       await gravar([{ id: ativa.id, key: k, valor: v }]);
       if (TELEFONES.has(k)) {
@@ -406,8 +437,6 @@ export default function PlanilhaV2(p: Props) {
         if (d) setMsg(<span className="rounded-full bg-[var(--v2-ambar-suave)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--v2-ambar)]">{d}</span>);
       }
     }
-    if (mover === "baixo") irPara(cur.r + 1, cur.c);
-    if (mover === "direita") irPara(cur.r, cur.c + 1);
   }
   function proximaVazia() {
     const pos = cur ? cur.r * chavesGrade.length + cur.c : -1;
