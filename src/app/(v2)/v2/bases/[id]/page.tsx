@@ -7,7 +7,7 @@ import { podePessoa } from "@/lib/permissoes-pessoa";
 import { tipoOrgao, regiaoDoNomeDaBase } from "@/lib/completude";
 import { ensureContactCustomTable, parseCustomCols } from "@/lib/custom-columns";
 import { validacaoAtiva } from "@/lib/validacao";
-import { parseColOrder, parseHeaderLabels, parseHiddenCols } from "@/lib/base-columns";
+import { parseColOrder, parseHeaderLabels, parseHiddenCols, parseDeletedCols } from "@/lib/base-columns";
 import { ensureContactOrdemColuna, parseSortBy } from "@/lib/contact-ordem";
 import { parseAbas, parsePaginas } from "@/lib/base-abas";
 import { garantirLinhasIniciais } from "@/lib/linhas-iniciais";
@@ -70,6 +70,7 @@ export default async function PlanilhaV2Pagina({ params, searchParams }: { param
         rotulos={parseHeaderLabels(headers)}
         ordem={parseColOrder(headers)}
         ocultas={parseHiddenCols(headers)}
+        excluidas={parseDeletedCols(headers)}
         abas={parseAbas(headers)}
         paginas={parsePaginas(headers)}
         validar={validacaoAtiva(headers)}

@@ -24,7 +24,7 @@ type Pode = { admin: boolean; importar: boolean; exportar: boolean; excluir: boo
 type Props = {
   baseId: string; nome: string; orgao: string; regiao: string | null; me: { id: string; nome: string };
   linhasIniciais: Linha[]; customIniciais: Valores; formatosIniciais: Record<string, Record<string, CellFmt>>;
-  colunas: CustomCol[]; rotulos: Record<string, string>; ordem: string[]; ocultas: string[];
+  colunas: CustomCol[]; rotulos: Record<string, string>; ordem: string[]; ocultas: string[]; excluidas: string[];
   abas: string[]; paginas: string[]; validar: boolean; ordenadoPor: { key: string; dir: "asc" | "desc" } | null;
   salvoEm: string | null; pode: Pode; mesclas: Mescla[];
 };
@@ -139,17 +139,20 @@ export default function PlanilhaV2(p: Props) {
   useEffect(() => { try { localStorage.setItem("v2:planilha:exib", JSON.stringify(exib)); } catch {} }, [exib]);
 
   // ----- colunas -----
-  const todas = useMemo(() => orderColumns({ labels: rotulos, cols: colunas, order: ordemCols, hidden: [] }).filter((c) => c.key !== "cidade" && c.key !== "estado"), [rotulos, colunas, ordemCols]);
+  // Mesmas colunas e mesma ordem da V1: excluídas não existem, ocultas não aparecem (Cidade e UF inclusive).
+  const todas = useMemo(() => orderColumns({ labels: rotulos, cols: colunas, order: ordemCols, hidden: p.excluidas }), [rotulos, colunas, ordemCols, p.excluidas]);
   const visiveis = useMemo(() => todas.filter((c) => !ocultas.has(c.key)), [todas, ocultas]);
-  const chavesGrade = useMemo(() => ["cidade", "estado", ...visiveis.map((c) => c.key)], [visiveis]);
+  const chavesGrade = useMemo(() => visiveis.map((c) => c.key), [visiveis]);
+  // Cidade e UF, quando abrem a planilha, ficam antes da coluna Contato; senão Contato vem primeiro.
+  const nAntes = useMemo(() => { let n = 0; while (n < 2 && (chavesGrade[n] === "cidade" || chavesGrade[n] === "estado")) n++; return n; }, [chavesGrade]);
   const colDe = useCallback((k: string) => colunas.find((c) => c.key === k), [colunas]);
   const exigidas = useMemo(() => chavesExigidas(ocultas, colunas), [ocultas, colunas]);
   const exigidasSet = useMemo(() => new Set(exigidas), [exigidas]);
-  const chavesTexto = useMemo(() => ["cidade", "estado", ...todas.map((c) => c.key)], [todas]);
+  const chavesTexto = useMemo(() => todas.map((c) => c.key), [todas]);
 
   const val = useCallback((l: Linha, k: string) => (NATIVAS.has(k) ? String(l[k] ?? "") : custom[l.id]?.[k] ?? ""), [custom]);
   const completa = useCallback((l: Linha) => exigidas.every((k) => valorConta(val(l, k))), [exigidas, val]);
-  const vazia = useCallback((l: Linha) => linhaVazia(l, custom, chavesTexto), [custom, chavesTexto]);
+  const vazia = useCallback((l: Linha) => linhaVazia(l, custom), [custom]);
 
   const vis = useMemo(() => filtrar(linhas, custom, { pagina, q, inc, escrita, chaves: chavesTexto, completa }), [linhas, custom, pagina, q, inc, escrita, chavesTexto, completa]);
   const rodape = useMemo(() => paginasDoRodape(linhas, custom, abas, paginas, vazia), [linhas, custom, abas, paginas, vazia]);
@@ -310,7 +313,7 @@ export default function PlanilhaV2(p: Props) {
   async function alternarColuna(k: string, mostrar?: boolean) {
     const n = new Set(ocultas);
     if (mostrar ?? n.has(k)) n.delete(k); else n.add(k);
-    const lista = k === "*" ? [] : [...n];
+    const lista = k === "*" ? [...p.excluidas] : [...n];
     setOcultas(new Set(lista));
     const r = await req(`/api/bases/${p.baseId}/layout`, "PUT", { hidden: lista });
     if (!r.ok) { setOcultas(ocultas); toast.error("Não foi possível mudar as colunas.", r.erro || ""); return; }
@@ -327,7 +330,10 @@ export default function PlanilhaV2(p: Props) {
     return () => ro.disconnect();
   }, []);
   // Mescla que cruza a coluna Contato (entre UF e o resto) não dá para desenhar: fica sem mescla.
-  const desenho = useMemo(() => desenharMesclas(mesclas.filter((m) => !(m.colKeys.some((k) => k === "cidade" || k === "estado") && m.colKeys.some((k) => k !== "cidade" && k !== "estado"))), vis.map((l) => l.id), chavesGrade), [mesclas, vis, chavesGrade]);
+  const desenho = useMemo(() => {
+    const antes = new Set(chavesGrade.slice(0, nAntes));
+    return desenharMesclas(mesclas.filter((m) => !(m.colKeys.some((k) => antes.has(k)) && m.colKeys.some((k) => !antes.has(k)))), vis.map((l) => l.id), chavesGrade);
+  }, [mesclas, vis, chavesGrade, nAntes]);
   let ini = Math.max(0, Math.floor(topo / alturaLinha) - 15);
   let fim = Math.min(vis.length, ini + Math.ceil(altura / alturaLinha) + 30);
   for (const [k, a] of desenho.ancora) { const r = +k.split(":")[0]; if (r < ini && r + a.rs > ini) ini = r; if (r < fim && r + a.rs > fim) fim = r + a.rs; }
@@ -356,7 +362,7 @@ export default function PlanilhaV2(p: Props) {
       else toast.success("Selecione duas ou mais células vizinhas.", "Arraste com o mouse ou use Shift + setas.");
       return;
     }
-    if (faixa.c1 <= 1 && faixa.c2 >= 2) { toast.error("Não dá para mesclar por cima da coluna Contato.", "Mescle Cidade e UF, ou as colunas à direita, separadamente."); return; }
+    if (faixa.c1 < nAntes && faixa.c2 >= nAntes) { toast.error("Não dá para mesclar por cima da coluna Contato.", "Mescle Cidade e UF, ou as colunas à direita, separadamente."); return; }
     const ids = vis.slice(faixa.r1, faixa.r2 + 1).map((l) => l.id), keys = chavesGrade.slice(faixa.c1, faixa.c2 + 1);
     if (keys.some((k) => !NATIVAS.has(k))) { toast.error("Colunas personalizadas não mesclam.", "Só as colunas fixas da planilha podem ser mescladas."); return; }
     const resto = mesclas.filter((m) => !(m.rowIds.some((id) => ids.includes(id)) && m.colKeys.some((k) => keys.includes(k))));
@@ -429,7 +435,7 @@ export default function PlanilhaV2(p: Props) {
     if (ctrl && k.toLowerCase() === "b") { e.preventDefault(); formatar({ b: !fmtAtual.b }); return; }
     if (ctrl && k.toLowerCase() === "i") { e.preventDefault(); formatar({ i: !fmtAtual.i }); return; }
     if (ctrl && (k.toLowerCase() === "c" || k.toLowerCase() === "x")) return; // o navegador dispara copiar/recortar (onCopy/onCut)
-    if (!cur) { if (k.startsWith("Arrow") && vis.length) { e.preventDefault(); irPara(0, 0); } return; }
+    if (!cur) { if (k.startsWith("Arrow") && vis.length && chavesGrade.length) { e.preventDefault(); irPara(0, 0); } return; }
     const ponta = e.shiftKey && k.startsWith("Arrow") ? ext ?? cur : cur, est = e.shiftKey && k.startsWith("Arrow");
     if (k === "ArrowDown") { e.preventDefault(); irPara(ponta.r + 1, ponta.c, est); }
     else if (k === "ArrowUp") { e.preventDefault(); irPara(ponta.r - 1, ponta.c, est); }
@@ -628,7 +634,7 @@ export default function PlanilhaV2(p: Props) {
         <Sep />
         <button type="button" className={tbCls(!!mesclaAtual)} onClick={mesclar} title={mesclaAtual ? "Separar células" : "Mesclar células"} aria-label={mesclaAtual ? "Separar células" : "Mesclar células"} aria-pressed={!!mesclaAtual}><I n="merge" /></button>
         <div className="relative inline-flex">
-          <button type="button" className={tbCls()} aria-expanded={pop === "cols"} onClick={() => abrir("cols")} title="Colunas ocultas" aria-label="Colunas ocultas"><I n="eyeoff" />{ocultas.size > 0 && <span>{ocultas.size}</span>}</button>
+          <button type="button" className={tbCls()} aria-expanded={pop === "cols"} onClick={() => abrir("cols")} title="Colunas ocultas" aria-label="Colunas ocultas"><I n="eyeoff" />{todas.length > visiveis.length && <span>{todas.length - visiveis.length}</span>}</button>
           {popW("cols", <>
             <div className={popT}>Colunas visíveis</div>
             <div className="max-h-[300px] overflow-y-auto">
@@ -699,9 +705,9 @@ export default function PlanilhaV2(p: Props) {
           <thead>
             <tr>
               <th className="fx fx0 !text-center"><input type="checkbox" aria-label="Selecionar todas" checked={todasMarcadas} onChange={() => setSel(todasMarcadas ? new Set() : new Set(vis.map((l) => l.id)))} /></th>
-              {([["cidade", rotulos.cidade || "Cidade"], ["estado", "UF"]] as const).map(([k, t]) => <Cab key={k} rotulo={t} seta={seta(k)} onOrdenar={() => ordenar(k)} classe={k === "cidade" ? "fx fx1" : "fx fx2"} />)}
+              {visiveis.slice(0, nAntes).map((c, i) => <Cab key={c.key} rotulo={c.key === "estado" ? rotulos.estado || "UF" : c.label} seta={seta(c.key)} onOrdenar={() => ordenar(c.key)} classe={fixa(c.key, i)} />)}
               <th>Contato</th>
-              {visiveis.map((c) => <Cab key={c.key} rotulo={c.label} seta={seta(c.key)} onOrdenar={() => ordenar(c.key)} />)}
+              {visiveis.slice(nAntes).map((c) => <Cab key={c.key} rotulo={c.label} seta={seta(c.key)} onOrdenar={() => ordenar(c.key)} />)}
               <th className="w-11 !p-1 !text-center">{p.pode.admin && <button type="button" onClick={() => setModal("coluna")} title="Adicionar coluna personalizada" aria-label="Adicionar coluna" className="grid h-6 w-6 place-items-center rounded-[5px] text-[var(--v2-fraco)] hover:bg-[var(--v2-linha)] hover:text-[var(--v2-tinta)]"><I n="plus" t={14} /></button>}</th>
             </tr>
           </thead>
@@ -713,13 +719,13 @@ export default function PlanilhaV2(p: Props) {
               return (
                 <tr key={l.id} className={ok ? "ok" : "todo"} style={{ height: alturaLinha }}>
                   <td className="ck fx fx0"><input type="checkbox" checked={sel.has(l.id)} aria-label={`Selecionar ${l.cidade || "linha"}`} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} /></td>
-                  {chavesGrade.slice(0, 2).map((k, c) => celula(l, k, r, c, k === "cidade" ? "nm city c fx fx1" : "nm c fx fx2 !font-medium !text-[var(--v2-mudo)]"))}
+                  {chavesGrade.slice(0, nAntes).map((k, c) => celula(l, k, r, c, `${k === "cidade" ? "nm city c" : "nm c !font-medium !text-[var(--v2-mudo)]"} ${fixa(k, c)}`))}
                   <td className="ac">
                     <a className={ibs} href={tel ? `tel:${tel}` : undefined} aria-disabled={!tel} title={tel ? "Ligar" : "Sem telefone"} aria-label="Ligar"><I n="phone" t={15} /></a>
                     <a className={ibs} href={zap ? `https://wa.me/55${zap.replace(/^55/, "")}` : undefined} target="_blank" rel="noreferrer" aria-disabled={!zap} title={zap ? "WhatsApp" : "Sem WhatsApp"} aria-label="WhatsApp"><I n="chat" t={15} /></a>
                     <button type="button" className={ibs} title="Notas" aria-label="Notas" onClick={() => { setCur({ r, c: 0 }); setTimeout(() => window.dispatchEvent(new CustomEvent("planilha:abrir-notas")), 0); }}><I n="note" t={15} /></button>
                   </td>
-                  {chavesGrade.slice(2).map((k, j) => celula(l, k, r, j + 2, "c"))}
+                  {chavesGrade.slice(nAntes).map((k, j) => celula(l, k, r, j + nAntes, "c"))}
                   <td />
                 </tr>
               );
@@ -803,7 +809,7 @@ export default function PlanilhaV2(p: Props) {
       {modal && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-[rgba(13,33,73,.35)] p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
           <div role="dialog" aria-modal="true" className="w-[min(460px,100%)] rounded-[16px] border border-[var(--v2-linha)] bg-[var(--v2-sup)] p-5 shadow-2xl">
-            {modal === "massa" && <EdicaoMassa colunas={[{ key: "cidade", label: rotulos.cidade || "Cidade" }, ...visiveis.filter((c) => !colDe(c.key)?.tipo).map((c) => ({ key: c.key, label: c.label }))]} alvo={sel.size ? linhas.filter((l) => sel.has(l.id)) : vis} marcadas={sel.size} val={val} onFechar={() => setModal(null)} onAplicar={(k, v, ls) => { gravar(ls.map((l) => ({ id: l.id, key: k, valor: v }))); setModal(null); toast.success(`${ls.length} ${ls.length === 1 ? "célula alterada" : "células alteradas"}.`, "Use Desfazer se precisar voltar."); }} />}
+            {modal === "massa" && <EdicaoMassa colunas={visiveis.filter((c) => c.key !== "estado" && !colDe(c.key)?.tipo).map((c) => ({ key: c.key, label: c.label }))} alvo={sel.size ? linhas.filter((l) => sel.has(l.id)) : vis} marcadas={sel.size} val={val} onFechar={() => setModal(null)} onAplicar={(k, v, ls) => { gravar(ls.map((l) => ({ id: l.id, key: k, valor: v }))); setModal(null); toast.success(`${ls.length} ${ls.length === 1 ? "célula alterada" : "células alteradas"}.`, "Use Desfazer se precisar voltar."); }} />}
             {modal === "coluna" && <Pergunta titulo="Nova coluna" sub="A coluna aparece para toda a equipe, no fim da planilha." rotulo="Nome da coluna" exemplo="Ex.: Secretário de Saúde" acao="Criar coluna" onFechar={() => setModal(null)} onOk={criarColuna} />}
             {modal === "pagina" && <Pergunta titulo="Nova página" sub={p.pode.admin ? "Use a sigla de um estado (ex.: BA) ou dê um nome livre." : "Use a sigla de um estado (ex.: BA)."} rotulo="Estado ou nome" exemplo="Ex.: PE" acao="Criar página" onFechar={() => setModal(null)} onOk={criarPagina} />}
           </div>
@@ -811,6 +817,11 @@ export default function PlanilhaV2(p: Props) {
       )}
     </div>
   );
+
+  // Só ficam presas na rolagem as posições para as quais há largura fixa (Cidade em 1º, UF logo depois).
+  function fixa(k: string, i: number) {
+    return i === 0 && k === "cidade" ? "fx fx1" : i === 1 && k === "estado" && chavesGrade[0] === "cidade" ? "fx fx2" : "";
+  }
 
   function celula(l: Linha, k: string, r: number, c: number, base: string) {
     if (desenho.coberta.has(`${r}:${c}`)) return null;

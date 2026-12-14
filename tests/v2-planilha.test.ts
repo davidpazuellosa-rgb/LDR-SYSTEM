@@ -11,9 +11,9 @@ test("planilha: página da linha (página nomeada vence o estado) e rodapé", ()
   assert.equal(paginaDe(linhas[0], custom), "BA");
   assert.equal(paginaDe(linhas[2], custom), SEM_UF);
   assert.equal(paginaDe(linhas[4], custom), "p:Capitais");
-  const vazia = (l: { id: string }) => linhaVazia(l as never, custom, chaves);
+  const vazia = (l: { id: string }) => linhaVazia(l as never, custom);
   const r = paginasDoRodape(linhas, custom, ["SE"], ["Capitais"], vazia);
-  assert.deepEqual(r.map((x) => [x.nome, x.n]), [["Todas", 5], ["BA", 2], ["SE", 0], ["Sem UF", 2], ["Capitais", 1]]);
+  assert.deepEqual(r.map((x) => [x.nome, x.n]), [["Todas", 2], ["BA", 1], ["SE", 0], ["Sem UF", 1], ["Capitais", 0]]); // linhas em branco não contam, como na V1
 });
 
 test("planilha: filtros de busca, só incompletas e escrita", () => {

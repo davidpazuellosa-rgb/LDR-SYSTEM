@@ -3,6 +3,7 @@
 import { ufSiglaEstrita } from "@/lib/uf";
 import { soTracos, valorConta, ehNaoPossui, suspeitasEscrita, ROTULO_MOTIVO } from "@/lib/valor-conta";
 import { PAGINA_COL, PREFIXO_PAGINA } from "@/lib/base-abas";
+import { isRowVazia } from "@/lib/completude";
 
 export type Linha = { id: string; [k: string]: string | null | undefined };
 export type Valores = Record<string, Record<string, string>>; // colunas personalizadas: id → chave → valor
@@ -19,26 +20,24 @@ export function paginaDe(l: Linha, custom: Valores): string {
   return e ? ufSiglaEstrita(e) ?? e.toUpperCase() : SEM_UF;
 }
 
-// Linha sem nenhum dado (estado e região não contam: vêm sozinhos ao criar).
-export function linhaVazia(l: Linha, custom: Valores, chaves: string[]): boolean {
-  const cv = custom[l.id] || {};
-  return !chaves.some((k) => k !== "estado" && k !== "regiao" && valorConta(String(l[k] ?? cv[k] ?? "")));
-}
+// Linha sem nenhum dado: a MESMA regra da V1 e dos painéis (estado e região vêm sozinhos ao criar).
+export const linhaVazia = (l: Linha, custom: Valores) => isRowVazia(l, custom[l.id]);
 
 // Páginas do rodapé: "Todas", depois as UFs (guardadas + as que têm linhas), "Sem UF" se alguma
-// linha com dado não tem estado, e as páginas nomeadas no fim. Cada uma com a contagem.
+// linha com dado não tem estado, e as páginas nomeadas no fim. Como na V1, a contagem de cada uma
+// ignora as linhas em branco (elas aparecem na grade, mas não são contatos).
 export function paginasDoRodape(linhas: Linha[], custom: Valores, abas: string[], paginas: string[], vazia: (l: Linha) => boolean) {
   const conta = new Map<string, number>();
-  let semUfComDado = false;
+  let total = 0;
   for (const l of linhas) {
-    const p = paginaDe(l, custom);
-    conta.set(p, (conta.get(p) || 0) + 1);
-    if (p === SEM_UF && !vazia(l)) semUfComDado = true;
+    const p = paginaDe(l, custom), n = vazia(l) ? 0 : 1;
+    conta.set(p, (conta.get(p) || 0) + n);
+    total += n;
   }
   const ufs = [...new Set([...abas, ...[...conta.keys()].filter((k) => k !== SEM_UF && !k.startsWith(PREFIXO_PAGINA))])].sort();
-  const lista: { chave: string; nome: string; n: number }[] = [{ chave: "", nome: "Todas", n: linhas.length }];
+  const lista: { chave: string; nome: string; n: number }[] = [{ chave: "", nome: "Todas", n: total }];
   for (const u of ufs) lista.push({ chave: u, nome: u, n: conta.get(u) || 0 });
-  if (semUfComDado) lista.push({ chave: SEM_UF, nome: "Sem UF", n: conta.get(SEM_UF) || 0 });
+  if (conta.get(SEM_UF)) lista.push({ chave: SEM_UF, nome: "Sem UF", n: conta.get(SEM_UF) || 0 });
   for (const p of paginas) lista.push({ chave: PREFIXO_PAGINA + p, nome: p, n: conta.get(PREFIXO_PAGINA + p) || 0 });
   return lista;
 }
