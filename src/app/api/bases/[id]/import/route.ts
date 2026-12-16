@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { regiaoDoNomeDaBase, linhaDaRegiao } from "@/lib/completude";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guard";
@@ -284,8 +285,18 @@ export async function POST(
 
   if (mode === "replace") {
     // Substituir: soft-delete (reversível) dos contatos atuais + reset dos rótulos de coluna.
-    const existing = await prisma.contact.findMany({ where: { baseId: id, deletedAt: null }, select: { id: true } });
-    const deletedIds = existing.map((c) => c.id);
+    // Só as linhas DA REGIÃO importada (a do card, ou a do nome da planilha). Antes, importar o
+    // Norte apagava também as linhas de outras regiões guardadas na mesma planilha.
+    const regiaoAlvo = regiaoContexto ?? regiaoDoNomeDaBase(base.name);
+    const existing = await prisma.contact.findMany({ where: { baseId: id, deletedAt: null }, select: { id: true, regiao: true } });
+    const deletedIds = existing.filter((c) => linhaDaRegiao(c.regiao, regiaoAlvo)).map((c) => c.id);
+    const ficam = existing.filter((c) => !deletedIds.includes(c.id)).map((c) => c.id);
+    // Coluna personalizada que ainda tem dado numa linha que fica NÃO some (o valor ficaria invisível).
+    if (fullReplaceCols && ficam.length) {
+      const comValor = await prisma.contactCustomValue.findMany({ where: { contactId: { in: ficam }, NOT: { valor: null } }, select: { colKey: true, valor: true } });
+      const chaves = new Set(comValor.filter((v) => (v.valor || "").trim()).map((v) => v.colKey));
+      for (const c of existingCols) if (chaves.has(c.key) && !newColsForHeaders.some((n) => n.key === c.key)) newColsForHeaders.push(c);
+    }
     const oldHeaders = (base.headers as Record<string, string> | null) || {};
     if (deletedIds.length > 0) {
       await prisma.contact.updateMany({ where: { id: { in: deletedIds } }, data: { deletedAt: new Date() } });
