@@ -45,12 +45,18 @@ export async function PATCH(
   const changedKeys = CONTACT_FIELD_KEYS.filter((k) => k in data);
   const before = await prisma.contact.findUnique({ where: { id } });
   if (!before) return NextResponse.json({ error: "Contato não encontrado" }, { status: 404 });
+  // Linha excluída (por um colega ou por uma importação): avisa em vez de "salvar" num lugar que ninguém vê.
+  if (before.deletedAt) return NextResponse.json({ error: "Esta linha foi excluída. Recarregue a página." }, { status: 409 });
 
   // Estado ANTES da edição: só ganha crédito quem leva a linha de incompleta para completa.
   const touchedRequired = REQUIRED_FIELDS.some((f) => f in data);
   const antesCompleta = touchedRequired && meId ? await linhaCompleta(id) : undefined;
 
   const contact = await prisma.contact.update({ where: { id }, data });
+
+  // O valor JÁ ESTÁ SALVO daqui para baixo: falha no histórico ou no crédito não pode responder
+  // "erro" (a tela desfaria uma célula que está no banco). Fica registrado no log do servidor.
+  try {
 
   // Trilha de auditoria (90 dias): quem mudou o quê, antes e depois.
   {
@@ -101,6 +107,9 @@ export async function PATCH(
   // completar fica com o crédito (upsert sem sobrescrever).
   if (touchedRequired && meId) {
     await atualizarConclusao(id, meId, antesCompleta);
+  }
+  } catch (e) {
+    console.error("contato: valor salvo, mas falhou histórico/crédito", id, e);
   }
 
   return NextResponse.json(contact);

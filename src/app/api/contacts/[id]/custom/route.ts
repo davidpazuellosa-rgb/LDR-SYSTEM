@@ -26,7 +26,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   // Coluna de lista suspensa: o servidor também recusa valor fora da lista (a tela já
   // recusa, mas a API não pode ser contornada). Vazio = limpar, sempre permitido.
-  const contato = await prisma.contact.findUnique({ where: { id }, select: { baseId: true, base: { select: { headers: true } } } });
+  const contato = await prisma.contact.findUnique({ where: { id }, select: { baseId: true, deletedAt: true, base: { select: { headers: true } } } });
+  if (!contato) return NextResponse.json({ error: "Linha não encontrada." }, { status: 404 });
+  // Linha excluída (por um colega ou por uma importação): avisa em vez de "salvar" num lugar que ninguém vê.
+  if (contato.deletedAt) return NextResponse.json({ error: "Esta linha foi excluída. Recarregue a página." }, { status: 409 });
   const headers = contato?.base.headers as Record<string, unknown> | null;
   const col = parseCustomCols(headers).find((c) => c.key === colKey);
   if (valor && valor.trim() && col?.tipo === "lista" && !valorValidoNaLista(col.opcoes, valor)) {
@@ -88,8 +91,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     create: { contactId: id, colKey, valor },
     update: { valor },
   });
-  await registrarCelulas(contato?.baseId ?? null, id, meId, [{ campo: colKey, de: prev?.valor ?? null, para: valor }]);
-  // Colunas personalizadas contam na conclusão: recalcula o crédito de preenchimento.
-  await atualizarConclusao(id, meId, antesCompleta);
+  // O valor JÁ ESTÁ SALVO daqui para baixo: falha no histórico ou no crédito não pode responder
+  // "erro" (a tela desfaria uma célula que está no banco). Fica registrado no log do servidor.
+  try {
+    await registrarCelulas(contato?.baseId ?? null, id, meId, [{ campo: colKey, de: prev?.valor ?? null, para: valor }]);
+    // Colunas personalizadas contam na conclusão: recalcula o crédito de preenchimento.
+    await atualizarConclusao(id, meId, antesCompleta);
+  } catch (e) {
+    console.error("custom: valor salvo, mas falhou histórico/crédito", id, colKey, e);
+  }
   return NextResponse.json({ ok: true });
 }

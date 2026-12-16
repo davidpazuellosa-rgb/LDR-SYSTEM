@@ -165,6 +165,9 @@ body {
 .v2-grade td.fx, .v2-grade th.fx { position: sticky; z-index: 1; background-color: var(--v2-sup); }
 .v2-grade th.fx { z-index: 4; background-color: var(--v2-sup2); }
 .v2-grade tr:hover td.fx { background-color: var(--v2-hover); }
+/* Linha em edição destacada inteira (inclusive a Cidade fixa): mostra em qual cidade se está digitando. */
+.v2-grade tr.ativa td, .v2-grade tr.ativa td.fx { background-color: color-mix(in srgb, var(--v2-pri) 9%, var(--v2-sup)); }
+.v2-grade tr.ativa td.city { box-shadow: inset 3px 0 var(--v2-pri); }
 .v2-grade td.fx0, .v2-grade th.fx0 { left: 0; width: 36px; min-width: 36px; max-width: 36px; }
 .v2-grade td.fx1, .v2-grade th.fx1 { left: 36px; width: 180px; min-width: 180px; max-width: 180px; }
 .v2-grade td.fx2, .v2-grade th.fx2 { left: 216px; width: 84px; min-width: 84px; max-width: 84px; box-shadow: 4px 0 6px -4px rgba(13, 33, 73, .16); }

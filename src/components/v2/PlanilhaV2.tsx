@@ -141,7 +141,14 @@ export default function PlanilhaV2(p: Props) {
   // ----- colunas -----
   // Mesmas colunas e mesma ordem da V1: excluídas não existem, ocultas não aparecem (Cidade e UF inclusive).
   const todas = useMemo(() => orderColumns({ labels: rotulos, cols: colunas, order: ordemCols, hidden: p.excluidas }), [rotulos, colunas, ordemCols, p.excluidas]);
-  const visiveis = useMemo(() => todas.filter((c) => !ocultas.has(c.key)), [todas, ocultas]);
+  // A Cidade fica SEMPRE fixa à esquerda (mesmo quando a ordem salva a põe mais à frente): é ela que
+  // diz em qual linha a pessoa está. Sem isso, quem rolava para as colunas da direita perdia a
+  // cidade de vista e preenchia a linha vizinha.
+  const visiveis = useMemo(() => {
+    const v = todas.filter((c) => !ocultas.has(c.key));
+    const i = v.findIndex((c) => c.key === "cidade");
+    return i > 0 ? [v[i], ...v.slice(0, i), ...v.slice(i + 1)] : v;
+  }, [todas, ocultas]);
   const chavesGrade = useMemo(() => visiveis.map((c) => c.key), [visiveis]);
   // Cidade e UF, quando abrem a planilha, ficam antes da coluna Contato; senão Contato vem primeiro.
   const nAntes = useMemo(() => { let n = 0; while (n < 2 && (chavesGrade[n] === "cidade" || chavesGrade[n] === "estado")) n++; return n; }, [chavesGrade]);
@@ -151,6 +158,9 @@ export default function PlanilhaV2(p: Props) {
   const chavesTexto = useMemo(() => todas.map((c) => c.key), [todas]);
 
   const val = useCallback((l: Linha, k: string) => (NATIVAS.has(k) ? String(l[k] ?? "") : custom[l.id]?.[k] ?? ""), [custom]);
+  // Valor ATUAL de uma célula por id (lido na hora, não do render em que a função foi criada).
+  const atualRef = useRef<{ val: (id: string, k: string) => string }>({ val: () => "" });
+  atualRef.current = { val: (id: string, k: string) => { const l = linhas.find((x) => x.id === id); return l ? val(l, k) : ""; } };
   const completa = useCallback((l: Linha) => exigidas.every((k) => valorConta(val(l, k))), [exigidas, val]);
   const vazia = useCallback((l: Linha) => linhaVazia(l, custom), [custom]);
 
@@ -212,7 +222,11 @@ export default function PlanilhaV2(p: Props) {
     const nova = (r: number) => (antes[r] ? pos.get(antes[r].id) : undefined);
     if (cur) {
       const r = nova(cur.r);
-      if (r === undefined) { setCur(null); setExt(null); mudarEdit(null); return; }
+      if (r === undefined) {
+        const aberta = editRef.current, linha = antes[cur.r], k = chavesGrade[cur.c];
+        if (aberta && linha && k) gravar([{ id: linha.id, key: k, valor: aberta.valor }]); // não perde o que estava digitando
+        setCur(null); setExt(null); mudarEdit(null); return;
+      }
       if (r !== cur.r) setCur({ r, c: cur.c });
     }
     if (ext) { const r = nova(ext.r); setExt(r === undefined ? null : { r, c: ext.c }); }
@@ -260,28 +274,35 @@ export default function PlanilhaV2(p: Props) {
     if (nat.length) setLinhas((ls) => ls.map((l) => { const m = nat.filter((e) => e.id === l.id); return m.length ? { ...l, ...Object.fromEntries(m.map((e) => [e.key, e.valor || null])) } : l; }));
     if (cus.length) setCustom((cv) => { const n = { ...cv }; for (const e of cus) n[e.id] = { ...(n[e.id] || {}), [e.key]: e.valor }; return n; });
   }
+  // Grava e avisa os colegas. Se um pedido falha, só as células DAQUELE pedido voltam ao valor
+  // anterior, e só se ainda estiverem com o valor enviado (não apaga o que alguém escreveu depois).
+  // Antes, uma falha desfazia o lote inteiro, inclusive o que já estava salvo.
   async function persistir(itens: { id: string; key: string; valor: string }[], desfazerSeFalhar: Mud[]) {
     setSaved({ state: "saving", at: Date.now() });
     const porLinha = new Map<string, Record<string, string | null>>();
     for (const i of itens.filter((i) => NATIVAS.has(i.key))) porLinha.set(i.id, { ...(porLinha.get(i.id) || {}), [i.key]: i.valor || null });
-    const tarefas: Promise<{ ok: boolean; erro?: string }>[] = [];
-    for (const [id, corpo] of porLinha) tarefas.push(req(`/api/contacts/${id}`, "PATCH", corpo));
-    for (const i of itens.filter((i) => !NATIVAS.has(i.key))) tarefas.push(req(`/api/contacts/${i.id}/custom`, "POST", { colKey: i.key, valor: i.valor || null }));
+    const pedidos: { itens: { id: string; key: string; valor: string }[]; p: Promise<{ ok: boolean; erro?: string; status?: number }> }[] = [];
+    for (const [id, corpo] of porLinha) pedidos.push({ itens: itens.filter((i) => i.id === id && NATIVAS.has(i.key)), p: req(`/api/contacts/${id}`, "PATCH", corpo) });
+    for (const i of itens.filter((i) => !NATIVAS.has(i.key))) pedidos.push({ itens: [i], p: req(`/api/contacts/${i.id}/custom`, "POST", { colKey: i.key, valor: i.valor || null }) });
     salvando.current++;
-    const res = await Promise.all(tarefas);
-    const erro = res.find((r) => !r.ok);
-    marcarSalvo(!erro);
-    if (erro) {
-      aplicar(desfazerSeFalhar.map((m) => ({ id: m.id, key: m.key, valor: m.de })));
-      toast.error("Não foi possível salvar.", erro.erro || "Tente de novo.");
-      return;
-    }
-    rt.broadcast(itens.map((i) => ({ id: i.id, key: i.key, value: i.valor, custom: !NATIVAS.has(i.key) || undefined })));
+    const res = await Promise.all(pedidos.map((x) => x.p));
+    const falhou = pedidos.filter((_, i) => !res[i].ok).flatMap((x) => x.itens);
+    const ok = pedidos.filter((_, i) => res[i].ok).flatMap((x) => x.itens);
+    marcarSalvo(!falhou.length);
+    if (ok.length) rt.broadcast(ok.map((i) => ({ id: i.id, key: i.key, value: i.valor, custom: !NATIVAS.has(i.key) || undefined })));
+    if (!falhou.length) return;
+    const chave = (x: { id: string; key: string }) => `${x.id}|${x.key}`;
+    const falhas = new Set(falhou.map(chave));
+    const voltar = desfazerSeFalhar.filter((m) => falhas.has(chave(m)) && atualRef.current.val(m.id, m.key) === m.para);
+    aplicar(voltar.map((m) => ({ id: m.id, key: m.key, valor: m.de })));
+    const primeira = res.find((r) => !r.ok);
+    if (primeira?.status === 401) toast.error("Sua sessão terminou: nada está sendo salvo.", "Recarregue a página e entre de novo.");
+    else toast.error("Não foi possível salvar.", primeira?.erro || "Verifique a internet. A célula voltou ao valor anterior.");
   }
-  async function req(url: string, method: string, corpo?: unknown): Promise<{ ok: boolean; erro?: string; dados?: Record<string, unknown> }> {
+  async function req(url: string, method: string, corpo?: unknown): Promise<{ ok: boolean; erro?: string; status?: number; dados?: Record<string, unknown> }> {
     const r = await fetch(apiPath(url), { method, headers: { "Content-Type": "application/json" }, body: corpo === undefined ? undefined : JSON.stringify(corpo) }).catch(() => null);
     const d = await r?.json().catch(() => ({}));
-    return { ok: !!r?.ok, erro: d?.error, dados: d };
+    return { ok: !!r?.ok, erro: d?.error, status: r?.status, dados: d };
   }
 
   // ----- formatação -----
@@ -311,14 +332,27 @@ export default function PlanilhaV2(p: Props) {
     if (!a) return;
     setMsg(null);
     setHist((h) => h.slice(0, -1)); setRefazer((r) => [...r, a]);
-    if (a.tipo === "cel") { aplicar(a.itens.map((m) => ({ id: m.id, key: m.key, valor: m.de }))); await persistir(a.itens.map((m) => ({ id: m.id, key: m.key, valor: m.de })), a.itens.map((m) => ({ ...m, de: m.para }))); }
+    if (a.tipo === "cel") {
+      // Só desfaz a célula que ainda está como você deixou: se um colega escreveu depois, fica a dele.
+      const itens = a.itens.filter((m) => atualRef.current.val(m.id, m.key) === m.para);
+      if (itens.length < a.itens.length) toast.success("Parte não foi desfeita.", `${a.itens.length - itens.length} ${a.itens.length - itens.length === 1 ? "célula mudou" : "células mudaram"} depois (por você ou por um colega).`);
+      if (!itens.length) return;
+      aplicar(itens.map((m) => ({ id: m.id, key: m.key, valor: m.de })));
+      await persistir(itens.map((m) => ({ id: m.id, key: m.key, valor: m.de })), itens.map((m) => ({ ...m, de: m.para, para: m.de })));
+    }
     else await gravarFmt(a.id, a.para, a.de, false);
   }
   async function refazerAcao() {
     const a = refazer[refazer.length - 1];
     if (!a) return;
     setRefazer((r) => r.slice(0, -1)); setHist((h) => [...h, a]);
-    if (a.tipo === "cel") { aplicar(a.itens.map((m) => ({ id: m.id, key: m.key, valor: m.para }))); await persistir(a.itens.map((m) => ({ id: m.id, key: m.key, valor: m.para })), a.itens); }
+    if (a.tipo === "cel") {
+      const itens = a.itens.filter((m) => atualRef.current.val(m.id, m.key) === m.de);
+      if (itens.length < a.itens.length) toast.success("Parte não foi refeita.", "Algumas células mudaram depois.");
+      if (!itens.length) return;
+      aplicar(itens.map((m) => ({ id: m.id, key: m.key, valor: m.para })));
+      await persistir(itens.map((m) => ({ id: m.id, key: m.key, valor: m.para })), itens);
+    }
     else await gravarFmt(a.id, a.de, a.para, false);
   }
 
@@ -746,7 +780,7 @@ export default function PlanilhaV2(p: Props) {
               const r = ini + i, ok = completa(l);
               const tel = String(l.telefonePrefeitura || "").replace(/\D/g, ""), zap = String(l.whatsapp || "").replace(/\D/g, "");
               return (
-                <tr key={l.id} className={ok ? "ok" : "todo"} style={{ height: alturaLinha }}>
+                <tr key={l.id} className={`${ok ? "ok" : "todo"} ${cur?.r === r ? "ativa" : ""}`} style={{ height: alturaLinha }}>
                   <td className="ck fx fx0"><input type="checkbox" checked={sel.has(l.id)} aria-label={`Selecionar ${l.cidade || "linha"}`} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} /></td>
                   {chavesGrade.slice(0, nAntes).map((k, c) => celula(l, k, r, c, `${k === "cidade" ? "nm city c" : "nm c !font-medium !text-[var(--v2-mudo)]"} ${fixa(k, c)}`))}
                   <td className="ac">

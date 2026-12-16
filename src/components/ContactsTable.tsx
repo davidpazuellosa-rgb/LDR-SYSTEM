@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -392,6 +392,8 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
   // ---- Colunas personalizadas (bloco à direita) ----
   const [customCols, setCustomCols] = useState<CustomCol[]>(initialCols);
   const [customValues, setCustomValues] = useState<Record<string, Record<string, string>>>(initialCustomValues);
+  const customValuesRef = useRef(customValues);
+  customValuesRef.current = customValues;
   // Linha NOVA de verdade (inserida à mão aqui ou por um colega): colunas de lista com valor
   // padrão já mostram o padrão. Só preenche o que ainda não tem valor (não pisa em linha
   // restaurada por desfazer). O servidor grava o mesmo padrão em POST /api/contacts.
@@ -561,6 +563,10 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
           }
         } else {
           markSaveError();
+          if (!ehValidacao) {
+            reverterFalhas([{ id: contactId, key, enviado: valor, anterior, custom: true }]);
+            avisarFalha(r);
+          }
           if (ehValidacao) {
             // O servidor recusou (ex.: linha vazia): volta ao valor anterior e explica.
             const data = await r.json().catch(() => ({}));
@@ -570,7 +576,11 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
           }
         }
       })
-      .catch(() => markSaveError());
+      .catch(() => {
+        markSaveError();
+        reverterFalhas([{ id: contactId, key, enviado: valor, anterior, custom: true }]);
+        avisarFalha(null);
+      });
   }
   const fileRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -906,6 +916,39 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
   // Apagar o estado de uma linha que tem estado também é recusado (ela iria para "Sem UF").
   const contactsRef = useRef(contacts);
   contactsRef.current = contacts;
+
+  // GRAVAÇÃO RECUSADA: antes a V1 só mudava o indicador do título. O valor ficava na tela (e na
+  // dos colegas) como se estivesse salvo e sumia ao recarregar. Agora avisa com a mensagem do
+  // servidor e volta a célula ao valor anterior, só se ela ainda estiver com o valor enviado
+  // (não desfaz algo que a pessoa ou um colega escreveu depois).
+  type Falha = { id: string; key: string; enviado: string; anterior: string; custom: boolean };
+  async function avisarFalha(res: Response | null) {
+    if (res?.status === 401) {
+      toast.error("Sua sessão terminou: nada está sendo salvo.", "Recarregue a página e entre de novo.");
+      return;
+    }
+    const d = res ? await res.json().catch(() => ({})) : {};
+    toast.error("Não foi possível salvar.", (d as { error?: string })?.error || "Verifique a internet. A célula voltou ao valor anterior.");
+  }
+  function reverterFalhas(itens: Falha[]) {
+    const voltam = itens.filter((i) =>
+      i.custom
+        ? (customValuesRef.current[i.id]?.[i.key] ?? "") === i.enviado
+        : String(contactsRef.current.find((c) => c.id === i.id)?.[i.key] ?? "") === i.enviado
+    );
+    if (!voltam.length) return;
+    const nat = voltam.filter((i) => !i.custom), cus = voltam.filter((i) => i.custom);
+    if (nat.length) setContacts((prev) => prev.map((c) => {
+      const m = nat.filter((i) => i.id === c.id);
+      return m.length ? m.reduce<Contact>((n, i) => ({ ...n, [i.key]: i.anterior }), c) : c;
+    }));
+    if (cus.length) setCustomValues((prev) => {
+      const n = { ...prev };
+      for (const i of cus) n[i.id] = { ...(n[i.id] || {}), [i.key]: i.anterior };
+      return n;
+    });
+    broadcastRef.current(voltam.map((i) => ({ id: i.id, key: i.key, value: i.anterior, custom: i.custom || undefined })));
+  }
   const avisoEstado = useRef(0);
   function estadoAceito(id: string, value: string, avisar = true): string | null {
     const e = estadoDaCelula(value);
@@ -1440,6 +1483,11 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
   const exigidas = useMemo(() => chavesExigidas(hiddenColumns, customCols), [hiddenColumns, customCols]);
   const exigidasSet = useMemo(() => new Set(exigidas), [exigidas]);
   exigidasRef.current = exigidasSet;
+  // Valores lidos por ref: editar (ou um colega editar) uma célula NÃO reaplica os filtros. Antes,
+  // qualquer mudança numa coluna personalizada recalculava a lista e a linha recém-preenchida
+  // podia sumir da tela, deslocando as de baixo.
+  const cellValueRef = useRef(cellValue);
+  cellValueRef.current = cellValue;
   const visibleIds = useMemo(() => {
     const q = search.trim().toLowerCase();
     return contacts
@@ -1449,14 +1497,14 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
       .filter((c) => !q || CONTACT_FIELDS.some((f) => String(c[f.key] || "").toLowerCase().includes(q)))
       .filter((c) => {
         // Filtro por valores (pessoal) — coluna só entra em colFilterMap quando ativa.
-        for (const [key, set] of colFilterMap) if (!set.has(cellValue(c, key))) return false;
+        for (const [key, set] of colFilterMap) if (!set.has(cellValueRef.current(c, key))) return false;
         return true;
       })
       .filter((c) => {
         // Filtro de escrita: linhas com pelo menos uma célula da régua com hífen / escrita suspeita.
         if (filtroEscrita === "todas") return true;
         return exigidas.some((k) => {
-          const v = cellValue(c, k);
+          const v = cellValueRef.current(c, k);
           if (filtroEscrita === "traco") return soTracos(v);
           const m = suspeitasEscrita(v);
           return filtroEscrita === "grafia" ? m.length > 0 : m.includes(filtroEscrita);
@@ -1464,7 +1512,7 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
       })
       .map((c) => c.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, phoneFilter, search, membershipKey, hiddenRowIds, colFilterMap, cellValue, paginaVer, filtroEscrita, exigidas]);
+  }, [tab, phoneFilter, search, membershipKey, hiddenRowIds, colFilterMap, paginaVer, filtroEscrita, exigidas]);
 
   // Mapa id -> contato ATUAL (para a tela refletir as edições na hora).
   const contactById = useMemo(() => new Map(contacts.map((c) => [c.id, c])), [contacts]);
@@ -1473,6 +1521,23 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
     () => visibleIds.map((id) => contactById.get(id)).filter((c): c is Contact => Boolean(c)),
     [visibleIds, contactById]
   );
+
+  // A seleção (e a célula em edição) segue a CIDADE, não a posição: se um colega insere, apaga ou
+  // reordena linhas, o cursor vai junto com a linha. Antes, o índice ficava parado e a pessoa
+  // passava a digitar na cidade vizinha sem perceber.
+  const idsAntes = useRef(visibleIds);
+  useLayoutEffect(() => {
+    const antes = idsAntes.current;
+    idsAntes.current = visibleIds;
+    if (antes === visibleIds) return;
+    const pos = new Map(visibleIds.map((id, i) => [id, i]));
+    const nova = (r: number) => (antes[r] !== undefined ? pos.get(antes[r]) : undefined);
+    const remapear = (c: CellRef | null) => { if (!c) return c; const r = nova(c.row); return r === undefined ? null : r === c.row ? c : { row: r, col: c.col }; };
+    setAnchorCell(remapear);
+    setFocusCell(remapear);
+    setEditingCell(remapear);
+    setClip(null);
+  }, [visibleIds]);
 
   // Linha ativa (onde está o cursor) avisada para fora da planilha por um evento do navegador.
   // Quem quiser escuta (ex.: o painel de notas da V2); sem ouvinte, não faz nada.
@@ -1701,9 +1766,11 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
       markSaved();
     } else {
       markSaveError();
+      avisarFalha(results.find((r) => !r.ok) ?? null);
     }
   } catch {
     markSaveError();
+    avisarFalha(null);
   }
 }
 
@@ -2434,6 +2501,7 @@ function hideRows(rowIndices: number[]) {
 }
 
 async function saveCell(id: string, key: string, value: string) {
+    const anterior = String(contactsRef.current.find((c) => c.id === id)?.[key] ?? "");
     setContacts((prev) =>
       prev.map((c) => (c.id === id ? { ...c, [key]: value } : c))
     );
@@ -2449,9 +2517,13 @@ async function saveCell(id: string, key: string, value: string) {
         markSaved();
       } else {
         markSaveError();
+        reverterFalhas([{ id, key, enviado: value, anterior, custom: false }]);
+        avisarFalha(res);
       }
     } catch {
       markSaveError();
+      reverterFalhas([{ id, key, enviado: value, anterior, custom: false }]);
+      avisarFalha(null);
     }
   }
 
@@ -2488,6 +2560,7 @@ async function saveCell(id: string, key: string, value: string) {
     // Registra o lote no histórico (capturando os valores anteriores) para que
     // colar / limpar / recortar / mesclar possam ser desfeitos e refeitos.
     const before = new Map(contacts.map((c) => [c.id, c]));
+    const anteriorDe = (id: string, key: string) => { const c = before.get(id); return c ? cellValue(c, key) : ""; };
     recordBatch(
       updates.map((u) => ({
         id: u.id,
@@ -2562,9 +2635,21 @@ async function saveCell(id: string, key: string, value: string) {
         markSaved();
       } else {
         markSaveError();
+        // Só volta o que falhou: cada PATCH é uma linha (campos fixos), cada POST uma célula.
+        const ids = [...byId.keys()];
+        const falhas: Falha[] = [];
+        results.forEach((res, i) => {
+          if (res.ok) return;
+          if (i < ids.length) for (const u of nativeUpdates.filter((x) => x.id === ids[i])) falhas.push({ id: u.id, key: u.key, enviado: u.value, anterior: anteriorDe(u.id, u.key), custom: false });
+          else { const u = customUpdates[i - ids.length]; falhas.push({ id: u.id, key: u.key, enviado: u.value, anterior: anteriorDe(u.id, u.key), custom: true }); }
+        });
+        reverterFalhas(falhas);
+        avisarFalha(results.find((res) => !res.ok) ?? null);
       }
     } catch {
       markSaveError();
+      reverterFalhas(updates.map((u) => ({ id: u.id, key: u.key, enviado: u.value, anterior: anteriorDe(u.id, u.key), custom: customKeySet.has(u.key) })));
+      avisarFalha(null);
     }
   }
 
