@@ -34,16 +34,25 @@ export function tsvParaMatriz(texto: string): string[][] {
     campo += ch;
     inicioCampo = false;
   }
-  if (aspas) return simples(t);
+  if (aspas) return semVazias(simples(t));
   linha.push(campo);
   linhas.push(linha);
-  // O último "\n" do texto não cria uma linha nova.
-  if (linhas.length > 1 && linhas[linhas.length - 1].length === 1 && linhas[linhas.length - 1][0] === "") linhas.pop();
-  return linhas;
+  return semVazias(linhas);
 }
 
 function simples(t: string): string[][] {
-  const l = t.split("\n");
-  if (l.length > 1 && l[l.length - 1] === "") l.pop();
-  return l.map((x) => x.split("\t"));
+  return t.split("\n").map((x) => x.split("\t"));
+}
+
+// Linhas TOTALMENTE vazias no começo e no fim do texto copiado não são dado: vêm de quebras de
+// linha que sobram ao copiar de um site ou de outra planilha. Antes, "(31) 3779-6305" + duas
+// quebras virava DUAS linhas e a segunda, vazia, apagava a célula de baixo. Linha vazia NO MEIO
+// de um bloco continua valendo (é parte do que a pessoa copiou).
+function semVazias(linhas: string[][]): string[][] {
+  const vazia = (l: string[]) => l.every((c) => !c.trim());
+  let a = 0, b = linhas.length;
+  while (a < b && vazia(linhas[a])) a++;
+  while (b > a && vazia(linhas[b - 1])) b--;
+  const r = linhas.slice(a, b);
+  return r.length ? r : [[""]];
 }

@@ -57,3 +57,12 @@ test("planilha aberta numa região não mostra linhas de outra", async () => {
   assert.equal(linhaDaRegiao("-", r), true); // lixo no campo Região não esconde a linha
   assert.equal(linhaDaRegiao("x@y.com", r), true);
 });
+
+test("colar: quebras de linha sobrando não apagam a célula de baixo", async () => {
+  const { tsvParaMatriz } = await import("../src/lib/tsv");
+  assert.deepEqual(tsvParaMatriz("(31) 3779-6305\n\n"), [["(31) 3779-6305"]]);
+  assert.deepEqual(tsvParaMatriz("\r\n(31) 3779-6305\r\n\r\n"), [["(31) 3779-6305"]]);
+  assert.deepEqual(tsvParaMatriz("a\tb\n\nc\td\n"), [["a", "b"], [""], ["c", "d"]]); // vazia no meio continua
+  assert.deepEqual(tsvParaMatriz('"(31) 1111\n(31) 2222"\n'), [["(31) 1111\n(31) 2222"]]);
+  assert.deepEqual(lerColagem("x\n\n"), [["x"]]);
+});

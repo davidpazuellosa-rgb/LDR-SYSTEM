@@ -27,7 +27,8 @@ export async function PATCH(
 
   const data: Record<string, unknown> = {};
   for (const key of CONTACT_FIELD_KEYS) {
-    if (key in body) data[key] = body[key] ? String(body[key]) : null;
+    // Sem espaço/quebra de linha sobrando no começo e no fim (vêm ao copiar de site/planilha).
+    if (key in body) data[key] = body[key] ? String(body[key]).trim() || null : null;
   }
   // Estado decide a aba da linha: só entra UF (sigla ou nome, gravado como sigla). Um site ou
   // texto solto no Estado jogava a linha para uma aba nova ("HT", "Sem UF") e ela sumia da tela.

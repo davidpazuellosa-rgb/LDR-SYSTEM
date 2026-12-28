@@ -3,6 +3,7 @@
 import { ufSiglaEstrita } from "@/lib/uf";
 import { soTracos, valorConta, ehNaoPossui, suspeitasEscrita, ROTULO_MOTIVO } from "@/lib/valor-conta";
 import { PAGINA_COL, PREFIXO_PAGINA } from "@/lib/base-abas";
+import { tsvParaMatriz } from "@/lib/tsv";
 import { isRowVazia } from "@/lib/completude";
 
 export type Linha = { id: string; [k: string]: string | null | undefined };
@@ -110,9 +111,9 @@ export function mesclaDe(mesclas: Mescla[], id: string, key: string): Mescla | u
 }
 
 // Texto colado (do Excel/Sheets: linhas por \n, colunas por \t) → matriz.
+// Mesmo leitor da V1 (entende células entre aspas e ignora linhas vazias que sobram no começo/fim).
 export function lerColagem(txt: string): string[][] {
-  const linhas = txt.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
-  return linhas.map((l) => l.split("\t"));
+  return tsvParaMatriz(txt);
 }
 
 // Telefone no padrão (00) 0000-0000 / (00) 00000-0000, só quando tem 10 ou 11 dígitos.

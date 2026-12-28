@@ -21,7 +21,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const colKey = String(body?.colKey || "").slice(0, 40);
-  const valor = body?.valor == null ? null : String(body.valor);
+  // Sem espaço/quebra de linha sobrando no começo e no fim (vêm ao copiar de site/planilha).
+  const valor = body?.valor == null ? null : String(body.valor).trim() || null;
   if (!colKey) return NextResponse.json({ error: "colKey obrigatório" }, { status: 400 });
 
   // Coluna de lista suspensa: o servidor também recusa valor fora da lista (a tela já
