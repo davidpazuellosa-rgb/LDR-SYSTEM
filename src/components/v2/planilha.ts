@@ -13,6 +13,20 @@ export const SEM_UF = "__no_uf__";
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+// Resultado guardado POR LINHA: cada edição troca só o objeto da linha editada (as outras continuam
+// as mesmas), então só ela é recalculada. Antes, cada gravação (sua ou de colega) refazia contas
+// sobre a planilha inteira e a tela travava por um instante.
+export function porLinha<T>(calc: (l: Linha, cv: Record<string, string> | undefined) => T) {
+  const m = new WeakMap<Linha, { cv: Record<string, string> | undefined; dep: unknown; v: T }>();
+  return (l: Linha, cv: Record<string, string> | undefined, dep: unknown): T => {
+    const c = m.get(l);
+    if (c && c.cv === cv && c.dep === dep) return c.v;
+    const v = calc(l, cv);
+    m.set(l, { cv, dep, v });
+    return v;
+  };
+}
+
 // Página da linha: a página nomeada (coluna oculta __pagina__) vence o estado.
 export function paginaDe(l: Linha, custom: Valores): string {
   const p = custom[l.id]?.[PAGINA_COL];
@@ -72,7 +86,22 @@ export function filtrar(
 
 // Classe automática da célula, como na maquete: hif (só traços) · nao (Não possui) · vaz (vazia,
 // só nas colunas que contam) · gra (escrita suspeita, só com o filtro de escrita ligado).
+// Lembrado por valor: a tela redesenha as células visíveis a cada tecla e a checagem de escrita
+// (expressões de texto) não precisa ser refeita para o mesmo texto.
+const lembrados = new Map<string, string>();
+function lembrar(chave: string, calc: () => string): string {
+  const v = lembrados.get(chave);
+  if (v !== undefined) return v;
+  if (lembrados.size > 20000) lembrados.clear();
+  const r = calc();
+  lembrados.set(chave, r);
+  return r;
+}
+
 export function classeCelula(v: string, conta: boolean, mostrarGrafia: boolean): "hif" | "nao" | "vaz" | "gra" | "" {
+  return lembrar(`c${conta ? 1 : 0}${mostrarGrafia ? 1 : 0}\u0001${v}`, () => classeCelulaCalc(v, conta, mostrarGrafia)) as "hif" | "nao" | "vaz" | "gra" | "";
+}
+function classeCelulaCalc(v: string, conta: boolean, mostrarGrafia: boolean): "hif" | "nao" | "vaz" | "gra" | "" {
   if (soTracos(v)) return "hif";
   if (ehNaoPossui(v)) return "nao";
   if (!valorConta(v)) return conta ? "vaz" : "";
@@ -80,6 +109,9 @@ export function classeCelula(v: string, conta: boolean, mostrarGrafia: boolean):
   return "";
 }
 export function dicaCelula(v: string): string {
+  return lembrar(`d\u0001${v}`, () => dicaCelulaCalc(v));
+}
+function dicaCelulaCalc(v: string): string {
   if (soTracos(v)) return "Só traços não conta: escreva Não possui";
   const m = suspeitasEscrita(v);
   return m.length ? `Escrita suspeita: ${m.map((x) => ROTULO_MOTIVO[x]).join(", ")}` : "";

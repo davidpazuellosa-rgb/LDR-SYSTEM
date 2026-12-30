@@ -19,7 +19,7 @@ import { estadoDaCelula, ufSiglaEstrita } from "@/lib/uf";
 import { PREFIXO_PAGINA, PAGINA_COL } from "@/lib/base-abas";
 import { ehColunaValidacao, contarValidacao } from "@/lib/validacao";
 import { CORES_LISTA, corDaOpcao } from "@/lib/coluna-lista";
-import { paginaDe, paginasDoRodape, filtrar, linhaVazia, classeCelula, dicaCelula, lerColagem, formatoTelefone, temTraco, temGrafia, desenharMesclas, mesclaDe, SEM_UF, type Linha, type Valores, type CellFmt, type Escrita, type Mescla } from "@/components/v2/planilha";
+import { paginaDe, paginasDoRodape, filtrar, linhaVazia, porLinha, classeCelula, dicaCelula, lerColagem, formatoTelefone, temTraco, temGrafia, desenharMesclas, mesclaDe, SEM_UF, type Linha, type Valores, type CellFmt, type Escrita, type Mescla } from "@/components/v2/planilha";
 
 type Pode = { admin: boolean; importar: boolean; exportar: boolean; excluir: boolean };
 type Props = {
@@ -162,8 +162,17 @@ export default function PlanilhaV2(p: Props) {
   // Valor ATUAL de uma célula por id (lido na hora, não do render em que a função foi criada).
   const atualRef = useRef<{ val: (id: string, k: string) => string }>({ val: () => "" });
   atualRef.current = { val: (id: string, k: string) => { const l = linhas.find((x) => x.id === id); return l ? val(l, k) : ""; } };
-  const completa = useCallback((l: Linha) => exigidas.every((k) => valorConta(val(l, k))), [exigidas, val]);
-  const vazia = useCallback((l: Linha) => linhaVazia(l, custom), [custom]);
+  // Guardados por linha (só a linha que mudou é recalculada).
+  const cache = useRef({
+    completa: porLinha((l, cv) => cacheDeps.current.exigidas.every((k) => valorConta(NATIVAS.has(k) ? String(l[k] ?? "") : cv?.[k] ?? ""))),
+    vazia: porLinha((l, cv) => linhaVazia(l, { [l.id]: cv ?? {} })),
+    traco: porLinha((l, cv) => temTraco(l, { [l.id]: cv ?? {} }, cacheDeps.current.chaves)),
+    grafia: porLinha((l, cv) => temGrafia(l, { [l.id]: cv ?? {} }, cacheDeps.current.chaves)),
+  }).current;
+  const cacheDeps = useRef({ exigidas, chaves: chavesTexto });
+  cacheDeps.current = { exigidas, chaves: chavesTexto };
+  const completa = useCallback((l: Linha) => cache.completa(l, custom[l.id], exigidas), [cache, custom, exigidas]);
+  const vazia = useCallback((l: Linha) => cache.vazia(l, custom[l.id], null), [cache, custom]);
 
   // Linhas visíveis CONGELADAS enquanto se edita (como na V1): editar, completar ou limpar uma célula
   // (sua ou de um colega) não tira nem põe linha na tela. A lista só muda ao trocar página/filtro/busca
@@ -180,10 +189,10 @@ export default function PlanilhaV2(p: Props) {
   const vis = useMemo(() => idsVis.map((id) => porId.get(id)).filter((l): l is Linha => !!l), [idsVis, porId]);
   const rodape = useMemo(() => paginasDoRodape(linhas, custom, abas, paginas, vazia), [linhas, custom, abas, paginas, vazia]);
   const daPagina = useMemo(() => (pagina ? linhas.filter((l) => paginaDe(l, custom) === pagina) : linhas).filter((l) => !vazia(l)), [linhas, custom, pagina, vazia]);
-  const feitas = daPagina.filter(completa).length;
+  const feitas = useMemo(() => daPagina.filter(completa).length, [daPagina, completa]); // não reconta a cada tecla
   const falta = daPagina.length - feitas;
   const colValid = colunas.find(ehColunaValidacao);
-  const contVal = validar && colValid ? contarValidacao(daPagina.map((l) => custom[l.id]?.[colValid.key])) : null;
+  const contVal = useMemo(() => (validar && colValid ? contarValidacao(daPagina.map((l) => custom[l.id]?.[colValid.key])) : null), [validar, colValid, daPagina, custom]);
 
   // ----- tempo real -----
   const aoEditarRemoto = useCallback((edits: EditItem[]) => {
@@ -652,9 +661,12 @@ export default function PlanilhaV2(p: Props) {
   }
 
   const seta = (k: string) => (ord?.key === k ? (ord.dir === "asc" ? "up" : "down") : "sort");
-  const nTraco = useMemo(() => linhas.filter((l) => temTraco(l, custom, chavesTexto)).length, [linhas, custom, chavesTexto]);
-  const nGrafia = useMemo(() => linhas.filter((l) => temGrafia(l, custom, chavesTexto)).length, [linhas, custom, chavesTexto]);
-  const todasMarcadas = vis.length > 0 && vis.every((l) => sel.has(l.id));
+  // Contadores do menu "Aa": só quando o menu está aberto ou o filtro ligado (eram o maior custo de
+  // cada gravação: escrita suspeita em todas as linhas). E por linha, com cache.
+  const precisaEscrita = pop === "aa" || escrita !== "todas";
+  const nTraco = useMemo(() => (precisaEscrita ? linhas.filter((l) => cache.traco(l, custom[l.id], chavesTexto)).length : 0), [precisaEscrita, cache, linhas, custom, chavesTexto]);
+  const nGrafia = useMemo(() => (precisaEscrita ? linhas.filter((l) => cache.grafia(l, custom[l.id], chavesTexto)).length : 0), [precisaEscrita, cache, linhas, custom, chavesTexto]);
+  const todasMarcadas = useMemo(() => vis.length > 0 && vis.every((l) => sel.has(l.id)), [vis, sel]);
   const fonte = (12.5 * exib.zoom) / 100;
   const popW = (id: Exclude<Pop, null>, children: ReactNode, dir = false) => (pop === id ? <div className={`${popCls} ${dir ? "right-0" : "left-0"}`} role="dialog">{children}</div> : null);
   const abrir = (x: Exclude<Pop, null>) => setPop(pop === x ? null : x);
@@ -923,7 +935,7 @@ export default function PlanilhaV2(p: Props) {
               <option value="">—</option>{col.opcoes?.map((o) => <option key={o.valor} value={o.valor}>{o.valor}</option>)}
             </select>
           ) : (
-            <input autoFocus value={edit.valor} onChange={(e) => mudarEdit({ valor: e.target.value })} onBlur={() => terminar(true)} aria-label="Editar célula"
+            <input autoFocus defaultValue={edit.valor} onChange={(e) => { editRef.current = { valor: e.target.value }; }} onBlur={() => terminar(true)} aria-label="Editar célula"
               onKeyDown={(e) => {
                 if (e.key === "Enter") { e.preventDefault(); terminar(true, "baixo"); }
                 else if (e.key === "Tab") { e.preventDefault(); terminar(true, "direita"); }
