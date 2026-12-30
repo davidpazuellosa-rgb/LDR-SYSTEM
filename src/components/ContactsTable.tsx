@@ -11,6 +11,7 @@ import { completeOrder, orderColumns } from "@/lib/base-columns";
 import { STATUS_INCORRETO } from "@/lib/status";
 import { valorDeValidacao } from "@/lib/validacao";
 import { matrizParaTSV, tsvParaMatriz } from "@/lib/tsv";
+import { salvarLote, chaveLote, MINIMO_LOTE } from "@/lib/salvar-lote";
 import { chavesExigidas, estadoDaLinha, corDaCelula, proximaCelulaQueFalta, COR_TRACO, COR_GRAFIA, COR_NAO_POSSUI } from "@/lib/linha-cores";
 import { soTracos, suspeitasEscrita, classeEspecial, ROTULO_MOTIVO, NAO_POSSUI, type MotivoEscrita } from "@/lib/valor-conta";
 import { isCompleteVisivel, customsCompletos, isRowVazia, type ReqRow } from "@/lib/completude";
@@ -1745,6 +1746,16 @@ const [deletedColumns, setDeletedColumns] = useState<Set<string>>(() => new Set(
   }
 
   markSaving();
+  if (edits.length >= MINIMO_LOTE && !edits.some((e) => customCols.find((c) => c.key === e.key)?.sistema === "validacao")) {
+    const r = await salvarLote(edits.map((e) => ({ id: e.id, key: e.key, valor: useNext ? e.next : e.prev })));
+    if (!r.falhas.size) markSaved();
+    else {
+      markSaveError();
+      if (r.status === 401) toast.error("Sua sessão terminou: nada está sendo salvo.", "Recarregue a página e entre de novo.");
+      else toast.error(`${r.falhas.size} ${r.falhas.size === 1 ? "célula não foi salva" : "células não foram salvas"}.`, r.erro || "Tente de novo.");
+    }
+    return;
+  }
   try {
     const results = await Promise.all([
       ...Array.from(byId).map(([id, data]) =>
@@ -2603,6 +2614,18 @@ async function saveCell(id: string, key: string, value: string) {
     );
 
     markSaving();
+    // Várias células (colar/limpar/mesclar): em LOTE, um bloco por vez. Antes saía um pedido por
+    // linha, todos ao mesmo tempo, e uma colagem grande enchia a fila do servidor para todo mundo.
+    const ehValidacao = (k: string) => customCols.find((c) => c.key === k)?.sistema === "validacao";
+    if (updates.length >= MINIMO_LOTE && !updates.some((u) => ehValidacao(u.key))) {
+      const r = await salvarLote(updates.map((u) => ({ id: u.id, key: u.key, valor: u.value })));
+      if (!r.falhas.size) { markSaved(); return; }
+      markSaveError();
+      reverterFalhas(updates.filter((u) => r.falhas.has(chaveLote(u))).map((u) => ({ id: u.id, key: u.key, enviado: u.value, anterior: anteriorDe(u.id, u.key), custom: customKeySet.has(u.key) })));
+      if (r.status === 401) toast.error("Sua sessão terminou: nada está sendo salvo.", "Recarregue a página e entre de novo.");
+      else toast.error(`${r.falhas.size} ${r.falhas.size === 1 ? "célula não foi salva" : "células não foram salvas"}.`, r.erro || "As células voltaram ao valor anterior.");
+      return;
+    }
     try {
       // Agrupa por contato: 1 PATCH por linha com todos os campos fixos. Assim, quando um
       // colar completa a linha (preenche vários campos da régua de uma vez), o servidor

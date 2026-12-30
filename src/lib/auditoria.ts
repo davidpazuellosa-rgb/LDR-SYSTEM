@@ -1,6 +1,7 @@
 // Trilha de auditoria (tabelas criadas sob demanda, como ContactFill):
 //  - CelulaLog: cada alteração de célula (quem, antes, depois, quando) — guardada por 90 dias;
 //  - CreditoLog: cada crédito de preenchimento dado, removido ou reatribuído, com motivo.
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export const DIAS_CELULA_LOG = 90;
@@ -61,6 +62,23 @@ export async function registrarCelulas(baseId: string | null, contactId: string,
     );
   } catch (e) {
     console.error("auditoria: falha ao registrar célula", e);
+  }
+}
+
+// Várias células de uma vez (colar/limpar/edição em massa): um INSERT por bloco, em vez de um por célula.
+export async function registrarCelulasLote(porId: string | null, linhas: { baseId: string | null; contactId: string; campo: string; de: string | null; para: string | null }[]) {
+  const reais = linhas.filter((m) => (m.de ?? "") !== (m.para ?? ""));
+  if (!reais.length) return;
+  try {
+    await ensureAuditoriaTables();
+    for (let i = 0; i < reais.length; i += 500) {
+      const bloco = reais.slice(i, i + 500);
+      await prisma.$executeRaw`INSERT INTO "CelulaLog" ("id","baseId","contactId","campo","de","para","porId") VALUES ${Prisma.join(
+        bloco.map((m) => Prisma.sql`(${novoId()}, ${m.baseId}, ${m.contactId}, ${m.campo}, ${corta(m.de)}, ${corta(m.para)}, ${porId})`)
+      )}`;
+    }
+  } catch (e) {
+    console.error("auditoria: falha ao registrar lote de células", e);
   }
 }
 

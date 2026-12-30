@@ -6,6 +6,7 @@
 // ordena) e, colada no rodapé, as páginas por UF e a legenda. Usa as mesmas APIs da V1.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiPath } from "@/lib/path";
+import { salvarLote, chaveLote, MINIMO_LOTE } from "@/lib/salvar-lote";
 import { useToast } from "@/components/Toast";
 import { useTitle } from "@/components/TitleContext";
 import Avatar from "@/components/v2/Avatar";
@@ -279,25 +280,34 @@ export default function PlanilhaV2(p: Props) {
   // Antes, uma falha desfazia o lote inteiro, inclusive o que já estava salvo.
   async function persistir(itens: { id: string; key: string; valor: string }[], desfazerSeFalhar: Mud[]) {
     setSaved({ state: "saving", at: Date.now() });
-    const porLinha = new Map<string, Record<string, string | null>>();
-    for (const i of itens.filter((i) => NATIVAS.has(i.key))) porLinha.set(i.id, { ...(porLinha.get(i.id) || {}), [i.key]: i.valor || null });
-    const pedidos: { itens: { id: string; key: string; valor: string }[]; p: Promise<{ ok: boolean; erro?: string; status?: number }> }[] = [];
-    for (const [id, corpo] of porLinha) pedidos.push({ itens: itens.filter((i) => i.id === id && NATIVAS.has(i.key)), p: req(`/api/contacts/${id}`, "PATCH", corpo) });
-    for (const i of itens.filter((i) => !NATIVAS.has(i.key))) pedidos.push({ itens: [i], p: req(`/api/contacts/${i.id}/custom`, "POST", { colKey: i.key, valor: i.valor || null }) });
     salvando.current++;
-    const res = await Promise.all(pedidos.map((x) => x.p));
-    const falhou = pedidos.filter((_, i) => !res[i].ok).flatMap((x) => x.itens);
-    const ok = pedidos.filter((_, i) => res[i].ok).flatMap((x) => x.itens);
+    // Validado é gravado célula a célula (tem regra própria); o resto, em lote quando são várias.
+    const validacao = new Set(colunas.filter(ehColunaValidacao).map((c) => c.key));
+    const emLote = itens.length >= MINIMO_LOTE ? itens.filter((i) => !validacao.has(i.key)) : [];
+    const avulsos = itens.filter((i) => !emLote.includes(i));
+    const pedidos: { itens: { id: string; key: string; valor: string }[]; p: Promise<{ ok: boolean; erro?: string; status?: number }> }[] = [];
+    const porLinha = new Map<string, Record<string, string | null>>();
+    for (const i of avulsos.filter((i) => NATIVAS.has(i.key))) porLinha.set(i.id, { ...(porLinha.get(i.id) || {}), [i.key]: i.valor || null });
+    for (const [id, corpo] of porLinha) pedidos.push({ itens: avulsos.filter((i) => i.id === id && NATIVAS.has(i.key)), p: req(`/api/contacts/${id}`, "PATCH", corpo) });
+    for (const i of avulsos.filter((i) => !NATIVAS.has(i.key))) pedidos.push({ itens: [i], p: req(`/api/contacts/${i.id}/custom`, "POST", { colKey: i.key, valor: i.valor || null }) });
+    const [res, lote] = await Promise.all([Promise.all(pedidos.map((x) => x.p)), emLote.length ? salvarLote(emLote) : Promise.resolve(null)]);
+    const falhou = [
+      ...pedidos.filter((_, i) => !res[i].ok).flatMap((x) => x.itens),
+      ...(lote ? emLote.filter((i) => lote.falhas.has(chaveLote(i))) : []),
+    ];
+    const chave = (x: { id: string; key: string }) => `${x.id}|${x.key}`;
+    const falhas = new Set(falhou.map(chave));
+    const ok = itens.filter((i) => !falhas.has(chave(i)));
     marcarSalvo(!falhou.length);
     if (ok.length) rt.broadcast(ok.map((i) => ({ id: i.id, key: i.key, value: i.valor, custom: !NATIVAS.has(i.key) || undefined })));
     if (!falhou.length) return;
-    const chave = (x: { id: string; key: string }) => `${x.id}|${x.key}`;
-    const falhas = new Set(falhou.map(chave));
+    // Só volta o que falhou e ainda está com o valor enviado (não apaga o que alguém escreveu depois).
     const voltar = desfazerSeFalhar.filter((m) => falhas.has(chave(m)) && atualRef.current.val(m.id, m.key) === m.para);
     aplicar(voltar.map((m) => ({ id: m.id, key: m.key, valor: m.de })));
     const primeira = res.find((r) => !r.ok);
-    if (primeira?.status === 401) toast.error("Sua sessão terminou: nada está sendo salvo.", "Recarregue a página e entre de novo.");
-    else toast.error("Não foi possível salvar.", primeira?.erro || "Verifique a internet. A célula voltou ao valor anterior.");
+    const status = primeira?.status ?? lote?.status;
+    if (status === 401) toast.error("Sua sessão terminou: nada está sendo salvo.", "Recarregue a página e entre de novo.");
+    else toast.error(falhou.length > 1 ? `${falhou.length} células não foram salvas.` : "Não foi possível salvar.", primeira?.erro || lote?.erro || "Verifique a internet. As células voltaram ao valor anterior.");
   }
   async function req(url: string, method: string, corpo?: unknown): Promise<{ ok: boolean; erro?: string; status?: number; dados?: Record<string, unknown> }> {
     const r = await fetch(apiPath(url), { method, headers: { "Content-Type": "application/json" }, body: corpo === undefined ? undefined : JSON.stringify(corpo) }).catch(() => null);
