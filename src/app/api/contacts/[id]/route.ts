@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser, requirePermission } from "@/lib/guard";
@@ -42,76 +42,52 @@ export async function PATCH(
   // Formatação por célula (estilo planilha)
   if ("formats" in body) data.formats = body.formats ?? null;
 
-  // Valores ANTES da edição (para o histórico antigo→novo + desfazer).
+  // Valores ANTES da edição (para o histórico antigo→novo + desfazer) e se a linha estava completa
+  // (crédito: só ganha quem completa) — as duas leituras ao mesmo tempo.
   const changedKeys = CONTACT_FIELD_KEYS.filter((k) => k in data);
-  const before = await prisma.contact.findUnique({ where: { id } });
+  const touchedRequired = REQUIRED_FIELDS.some((f) => f in data);
+  const [before, antesCompleta] = await Promise.all([
+    prisma.contact.findUnique({ where: { id } }),
+    touchedRequired && meId ? linhaCompleta(id) : Promise.resolve(undefined),
+  ]);
   if (!before) return NextResponse.json({ error: "Contato não encontrado" }, { status: 404 });
   // Linha excluída (por um colega ou por uma importação): avisa em vez de "salvar" num lugar que ninguém vê.
   if (before.deletedAt) return NextResponse.json({ error: "Esta linha foi excluída. Recarregue a página." }, { status: 409 });
 
-  // Estado ANTES da edição: só ganha crédito quem leva a linha de incompleta para completa.
-  const touchedRequired = REQUIRED_FIELDS.some((f) => f in data);
-  const antesCompleta = touchedRequired && meId ? await linhaCompleta(id) : undefined;
-
   const contact = await prisma.contact.update({ where: { id }, data });
 
-  // O valor JÁ ESTÁ SALVO daqui para baixo: falha no histórico ou no crédito não pode responder
-  // "erro" (a tela desfaria uma célula que está no banco). Fica registrado no log do servidor.
-  try {
-
-  // Trilha de auditoria (90 dias): quem mudou o quê, antes e depois.
-  {
-    const beforeRec = before as unknown as Record<string, string | null>;
-    await registrarCelulas(
-      before.baseId, id, meId,
-      changedKeys.map((campo) => ({ campo, de: beforeRec[campo] ?? null, para: (data[campo] as string | null) ?? null }))
-    );
-  }
-
-  // Histórico de edição de célula (rodízio: guarda só as últimas N por base).
-  if (meId && changedKeys.length > 0) {
-    const beforeRec = before as unknown as Record<string, string | null>;
-    const changes = changedKeys
-      .map((campo) => ({ campo, de: beforeRec[campo] ?? null, para: (data[campo] as string | null) ?? null }))
-      .filter((ch) => (ch.de ?? "") !== (ch.para ?? ""));
-    if (changes.length > 0) {
-      await ensureBaseEventoTable();
-      const autor = await prisma.user.findUnique({ where: { id: meId }, select: { name: true, email: true } });
-      await prisma.baseEvento.create({
-        data: {
-          baseId: before.baseId,
-          tipo: "cell_edit",
-          usuarioId: meId,
-          usuarioNome: autor?.name ?? autor?.email ?? null,
-          detalhes: { cidade: before.cidade, estado: before.estado, campos: changes } as Prisma.InputJsonValue,
-          snapshot: {
-            kind: "cell_edit",
-            contactId: id,
-            fields: changes.map((c) => ({ campo: c.campo, oldValue: c.de })),
-          } as unknown as Prisma.InputJsonValue,
-        },
-      });
-      const extras = await prisma.baseEvento.findMany({
-        where: { baseId: before.baseId, tipo: "cell_edit" },
-        orderBy: { criadoEm: "desc" },
-        select: { id: true },
-        skip: HISTORICO_LIMITE,
-      });
-      if (extras.length > 0) {
-        await prisma.baseEvento.deleteMany({ where: { id: { in: extras.map((e) => e.id) } } });
+  // O valor JÁ ESTÁ SALVO. Histórico e crédito rodam DEPOIS de responder (after): a tela não espera
+  // por eles, e uma falha neles não vira "erro" para quem digitou. Fica no log do servidor.
+  const u = session?.user as { name?: string | null; email?: string | null } | undefined;
+  const autorNome = u?.name ?? u?.email ?? null;
+  after(async () => {
+    try {
+      const beforeRec = before as unknown as Record<string, string | null>;
+      const mudancas = changedKeys.map((campo) => ({ campo, de: beforeRec[campo] ?? null, para: (data[campo] as string | null) ?? null }));
+      // Trilha de auditoria (90 dias): quem mudou o quê, antes e depois.
+      await registrarCelulas(before.baseId, id, meId, mudancas);
+      // Histórico de edição de célula (rodízio: guarda só as últimas N por base).
+      const changes = mudancas.filter((ch) => (ch.de ?? "") !== (ch.para ?? ""));
+      if (meId && changes.length > 0) {
+        await ensureBaseEventoTable();
+        await prisma.baseEvento.create({
+          data: {
+            baseId: before.baseId,
+            tipo: "cell_edit",
+            usuarioId: meId,
+            usuarioNome: autorNome,
+            detalhes: { cidade: before.cidade, estado: before.estado, campos: changes } as Prisma.InputJsonValue,
+            snapshot: { kind: "cell_edit", contactId: id, fields: changes.map((c) => ({ campo: c.campo, oldValue: c.de })) } as unknown as Prisma.InputJsonValue,
+          },
+        });
+        await prisma.$executeRaw`DELETE FROM "BaseEvento" WHERE "id" IN (SELECT "id" FROM "BaseEvento" WHERE "baseId" = ${before.baseId} AND "tipo" = 'cell_edit' ORDER BY "criadoEm" DESC OFFSET ${HISTORICO_LIMITE})`;
       }
+      // Se um campo da régua mudou, atualiza o registro de conclusão (quem completou e quando).
+      if (touchedRequired && meId) await atualizarConclusao(id, meId, antesCompleta);
+    } catch (e) {
+      console.error("contato: valor salvo, mas falhou histórico/crédito", id, e);
     }
-  }
-
-  // Se um campo da régua mudou, atualiza o registro de conclusão (quem completou e
-  // quando). Existe um ContactFill só enquanto a linha está completa; o primeiro a
-  // completar fica com o crédito (upsert sem sobrescrever).
-  if (touchedRequired && meId) {
-    await atualizarConclusao(id, meId, antesCompleta);
-  }
-  } catch (e) {
-    console.error("contato: valor salvo, mas falhou histórico/crédito", id, e);
-  }
+  });
 
   return NextResponse.json(contact);
 }

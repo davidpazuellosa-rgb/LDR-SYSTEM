@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/guard";
 import { ensureContactCustomTable } from "@/lib/custom-columns";
@@ -94,12 +94,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   });
   // O valor JÁ ESTÁ SALVO daqui para baixo: falha no histórico ou no crédito não pode responder
   // "erro" (a tela desfaria uma célula que está no banco). Fica registrado no log do servidor.
-  try {
-    await registrarCelulas(contato?.baseId ?? null, id, meId, [{ campo: colKey, de: prev?.valor ?? null, para: valor }]);
-    // Colunas personalizadas contam na conclusão: recalcula o crédito de preenchimento.
-    await atualizarConclusao(id, meId, antesCompleta);
-  } catch (e) {
-    console.error("custom: valor salvo, mas falhou histórico/crédito", id, colKey, e);
-  }
+  // Histórico e crédito rodam DEPOIS de responder (after): a tela não espera por eles.
+  after(async () => {
+    try {
+      await registrarCelulas(contato?.baseId ?? null, id, meId, [{ campo: colKey, de: prev?.valor ?? null, para: valor }]);
+      // Colunas personalizadas contam na conclusão: recalcula o crédito de preenchimento.
+      await atualizarConclusao(id, meId, antesCompleta);
+    } catch (e) {
+      console.error("custom: valor salvo, mas falhou histórico/crédito", id, colKey, e);
+    }
+  });
   return NextResponse.json({ ok: true });
 }

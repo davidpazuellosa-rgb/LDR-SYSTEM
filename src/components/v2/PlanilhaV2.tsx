@@ -290,6 +290,8 @@ export default function PlanilhaV2(p: Props) {
   async function persistir(itens: { id: string; key: string; valor: string }[], desfazerSeFalhar: Mud[]) {
     setSaved({ state: "saving", at: Date.now() });
     salvando.current++;
+    // Os colegas veem na HORA (não esperam o servidor terminar de gravar). Se falhar, recebem a correção.
+    rt.broadcast(itens.map((i) => ({ id: i.id, key: i.key, value: i.valor, custom: !NATIVAS.has(i.key) || undefined })));
     // Validado é gravado célula a célula (tem regra própria); o resto, em lote quando são várias.
     const validacao = new Set(colunas.filter(ehColunaValidacao).map((c) => c.key));
     const emLote = itens.length >= MINIMO_LOTE ? itens.filter((i) => !validacao.has(i.key)) : [];
@@ -306,13 +308,14 @@ export default function PlanilhaV2(p: Props) {
     ];
     const chave = (x: { id: string; key: string }) => `${x.id}|${x.key}`;
     const falhas = new Set(falhou.map(chave));
-    const ok = itens.filter((i) => !falhas.has(chave(i)));
     marcarSalvo(!falhou.length);
-    if (ok.length) rt.broadcast(ok.map((i) => ({ id: i.id, key: i.key, value: i.valor, custom: !NATIVAS.has(i.key) || undefined })));
     if (!falhou.length) return;
     // Só volta o que falhou e ainda está com o valor enviado (não apaga o que alguém escreveu depois).
     const voltar = desfazerSeFalhar.filter((m) => falhas.has(chave(m)) && atualRef.current.val(m.id, m.key) === m.para);
     aplicar(voltar.map((m) => ({ id: m.id, key: m.key, valor: m.de })));
+    // Os colegas já tinham recebido o valor: volta para eles também o que não foi salvo.
+    const desfeitos = desfazerSeFalhar.filter((m) => falhas.has(chave(m)));
+    if (desfeitos.length) rt.broadcast(desfeitos.map((m) => ({ id: m.id, key: m.key, value: m.de, custom: !NATIVAS.has(m.key) || undefined })));
     const primeira = res.find((r) => !r.ok);
     const status = primeira?.status ?? lote?.status;
     if (status === 401) toast.error("Sua sessão terminou: nada está sendo salvo.", "Recarregue a página e entre de novo.");

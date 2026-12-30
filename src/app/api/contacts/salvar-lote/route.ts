@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/guard";
@@ -105,7 +105,9 @@ export async function POST(req: Request) {
     })),
   ]);
 
-  // O valor JÁ ESTÁ SALVO: falha no histórico/crédito não pode virar "erro" para a tela.
+  // O valor JÁ ESTÁ SALVO: histórico e crédito rodam DEPOIS de responder (after); uma falha neles não
+  // vira "erro" para a tela.
+  after(async () => {
   try {
     await registrarCelulasLote(meId, historico);
     // Histórico da base (desfazer pelo painel): guarda só as últimas edições, como a edição de uma célula.
@@ -138,6 +140,7 @@ export async function POST(req: Request) {
   } catch (e) {
     console.error("lote: valores salvos, mas falhou histórico/crédito", e);
   }
+  });
 
   return NextResponse.json({ ok: true, falhas });
 }
